@@ -1674,8 +1674,39 @@
       }
     }).catch(function(){ /* 离线演示模式 */ });
   }
+  /* 增量更新：资料结构变化时才重建 DOM，否则只刷新变化字段，
+     避免每 20 秒全量重建导致内存泄漏与用户修改（改名/主题色/头像/勾选）被重置。 */
   function mapProfiles(st){
-    profiles = st.profiles.map(function(p, i){
+    var incoming = st.profiles;
+    var oldById = {};
+    profiles.forEach(function(p){ oldById[p.id] = p; });
+    var sameSet = incoming.length === profiles.length &&
+      incoming.every(function(p){ return !!oldById[p.name]; });
+    if(sameSet){
+      incoming.forEach(function(p){
+        var o = oldById[p.name];
+        var changed = o.name !== p.display_name || o.running !== p.running ||
+                      o.ext !== p.ext_count || o.bookmarks !== p.bookmark_count ||
+                      o.last !== (p.last || '—') ||
+                      mapAvatarIndex(p.avatar) !== o.avatarIndex;
+        if(!changed) return;
+        o.name = p.display_name;
+        o.running = p.running;
+        o.ext = p.ext_count;
+        o.bookmarks = p.bookmark_count;
+        o.last = p.last || '—';
+        var ai = mapAvatarIndex(p.avatar);
+        if(ai !== o.avatarIndex){
+          o.avatarIndex = ai;
+          o.avatar = mapAvatarIcon(p.avatar);
+          o.avatarChosen = false;
+        }
+        if(typeof refreshRunningUI === 'function') refreshRunningUI(o);
+      });
+      syncSelection();
+      return;
+    }
+    profiles = incoming.map(function(p, i){
       return {id:p.name, name:p.display_name, avatar:mapAvatarIcon(p.avatar),
         avatarIndex:mapAvatarIndex(p.avatar),
         avatarKind:'animal', avatarChosen:false, avatarColor:null,
@@ -1692,9 +1723,12 @@
   function loadState(force){
     return api('/api/state' + (force ? '?force=1' : '')).then(function(st){
       if(!st || !st.profiles || !st.profiles.length) return;
+      window.__stateLoaded = true;
       mapProfiles(st);
       if(st.template_bookmarks != null) $('#stat-bm').textContent = st.template_bookmarks;
     }).catch(function(e){
+      /* 后端不可达时静默保持现有界面，避免长时间运行中反复弹提示 */
+      if(window.__stateLoaded) return;
       toast('未连接本地服务（' + e.message + '），当前为演示数据。请运行：python ChromeProfileManager.py --serve');
     });
   }
@@ -1853,6 +1887,18 @@
       if(dot){ dot.classList.toggle('running', p.running); dot.title = p.running ? '已打开' : '未打开'; }
       var last = $('.p-last', card);
       if(last) last.textContent = '上次使用：' + p.last;
+      var nm = $('.p-name', card);
+      if(nm && nm.textContent !== p.name){
+        nm.textContent = p.name;
+        card.setAttribute('data-name', p.name);
+      }
+      var tags = $$('.p-tags .tag', card);
+      if(tags[0]) tags[0].textContent = p.ext + ' 个扩展';
+      if(tags[1]) tags[1].textContent = p.bookmarks + ' 条书签';
+      if(p.avatarIndex != null && AVATARS_SRV.ok && !p.avatarChosen){
+        var av = $('.avatar', card);
+        if(av) av.innerHTML = chromeAvatarImg(p.avatarIndex);
+      }
     }
     var openBtn = document.querySelector('[data-open-profile="' + p.id + '"]');
     var row = openBtn ? openBtn.closest('tr') : null;
@@ -1861,6 +1907,15 @@
       if(tdot){ tdot.classList.toggle('running', p.running); tdot.title = p.running ? '已打开' : '未打开'; }
       var sub = $('.cell-sub', row);
       if(sub) sub.textContent = '上次使用：' + p.last;
+      var ni = $('[data-name-for="' + p.id + '"]', row);
+      if(ni && ni.value !== p.name) ni.value = p.name;
+      var cells = $$('td', row);
+      if(cells[4]) cells[4].textContent = p.ext + ' 个';
+      if(cells[5]) cells[5].textContent = p.bookmarks + ' 条';
+      if(p.avatarIndex != null && AVATARS_SRV.ok && !p.avatarChosen){
+        var ma = $('.mini-avatar', row);
+        if(ma) ma.innerHTML = chromeAvatarImg(p.avatarIndex);
+      }
     }
   }
   function openProfile(p){
@@ -3321,12 +3376,15 @@
   loadAvatars();
   bindWindowControls();
   /* 资料页可见时定期刷新运行状态（绕过服务端缓存，保证状态点准确） */
+  var pollFails = 0;
   setInterval(function(){
     if(document.hidden) return;
     var home = $('#page-home');
     if(!home || home.classList.contains('hidden')) return;
     if($('#avatar-modal').classList.contains('open')) return;
-    loadState(true);
+    loadState(true).then(function(){ pollFails = 0; }).catch(function(){
+      if(++pollFails >= 3) pollFails = 0;   /* 后端不可达时静默降级，避免 toast 刷屏 */
+    });
   }, 20000);
 
   /* ---------- 应用模式：标题栏三键 + 边缘缩放热区 ---------- */
@@ -3343,6 +3401,16 @@
       });
     });
     bindResizeEdges();
+    startHeartbeat();
+  }
+  /* 心跳：让后端看门狗知道渲染进程还活着，白屏时自动重载页面 */
+  function startHeartbeat(){
+    setInterval(function(){
+      var py = window.pywebview && window.pywebview.api;
+      if(py && py.ping){
+        try { py.ping(); } catch(err){ /* 忽略 */ }
+      }
+    }, 15000);
   }
   /* 无边框窗口边缘/角落拖拽缩放：JS 热区 + 后端增量调整窗口矩形 */
   function bindResizeEdges(){

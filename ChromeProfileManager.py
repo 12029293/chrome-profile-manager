@@ -45,7 +45,7 @@ from datetime import datetime
 USER_DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""),
                              "Google", "Chrome", "User Data")
 
-__version__ = "0.01"
+__version__ = "0.02"
 
 PROFILE_NAME_RE = re.compile(r"^(Default|Profile \d+)$")
 
@@ -831,6 +831,7 @@ def main():
 import http.server
 import socketserver
 import subprocess
+import threading
 import time
 import random as _random
 import winreg
@@ -895,6 +896,7 @@ def _format_last_used(active_time):
 
 
 _RUNNING_CACHE = {"ts": 0.0, "data": {}}
+_RUNNING_LOCK = threading.Lock()
 
 
 def _parse_profile_flag(line):
@@ -910,11 +912,12 @@ def _parse_profile_flag(line):
 
 
 def get_running_profiles(force=False):
-    """查询 chrome.exe：按命令行判断哪些资料在运行；区分有窗口/仅后台进程。"""
-    import time
+    """查询 chrome.exe：按命令行判断哪些资料在运行；区分有窗口/仅后台进程。
+    多线程（ThreadingTCPServer）下必须加锁，避免并发 PowerShell 查询与缓存竞态。"""
     now = time.time()
-    if not force and now - _RUNNING_CACHE["ts"] < 3:
-        return _RUNNING_CACHE["data"]
+    with _RUNNING_LOCK:
+        if not force and now - _RUNNING_CACHE["ts"] < 3:
+            return dict(_RUNNING_CACHE["data"])
     out = {}
     try:
         r = subprocess.run(
@@ -957,8 +960,9 @@ def get_running_profiles(force=False):
         out["__chrome_running__"] = windows > 0
     except Exception:
         pass
-    _RUNNING_CACHE["ts"] = now
-    _RUNNING_CACHE["data"] = out
+    with _RUNNING_LOCK:
+        _RUNNING_CACHE["ts"] = now
+        _RUNNING_CACHE["data"] = out
     return out
 
 
@@ -1567,6 +1571,7 @@ def api_set_avatar(profile_name, avatar_index):
 # ---- Chrome 原生头像提取（resources.pak → PNG） ----
 
 AVATAR_CACHE = {"ok": None, "images": {}}
+_AVATAR_LOCK = threading.Lock()
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -1625,9 +1630,17 @@ def _best_square_run(data):
 
 
 def _extract_avatars():
-    """从 Chrome 的 pak 中定位原生头像图片段：index k → pak ID(段起点+k)。"""
+    """从 Chrome 的 pak 中定位原生头像图片段：index k → pak ID(段起点+k)。
+    加锁避免并发请求重复解析 27MB 的 pak，同时保证缓存读写原子。"""
     if AVATAR_CACHE["ok"] is not None:
         return
+    with _AVATAR_LOCK:
+        if AVATAR_CACHE["ok"] is not None:
+            return
+        _extract_avatars_locked()
+
+
+def _extract_avatars_locked():
     try:
         exe = find_chrome_exe()
         base = os.path.dirname(exe)
