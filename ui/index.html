@@ -1,0 +1,3382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Chrome 资料管理器 UI</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --blue:#1a73e8; --blue-dark:#1557b0; --blue-soft:#e8f0fe; --ink:#202124;
+    --muted:#5f6368; --faint:#80868b; --line:#dadce0; --line-soft:#e8eaed;
+    --card:#f8f9fa; --green:#1e8e3e; --red:#d93025; --amber:#b06000;
+    --shadow:0 1px 2px rgba(60,64,67,.12),0 8px 24px rgba(60,64,67,.10);
+    --shadow-lg:0 2px 6px rgba(60,64,67,.14),0 16px 40px rgba(60,64,67,.16);
+  }
+  /* 整窗锁定为视口高度：body/外层永不滚动，滚动只发生在
+     资料卡片区、资料表格、批量中心中间列等内部区域。 */
+  html,body{height:100%}
+  body{
+    margin:0;color:var(--ink);background:#fff;
+    font-family:"Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;
+    height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;
+    display:flex;flex-direction:column;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  /* 内部滚动区统一细浅灰圆角滚动条（与资料卡片区同款） */
+  .profile-scroll,.batch-main,.side-nav,.preview-col,.profile-table-wrap{
+    scrollbar-width:thin;scrollbar-color:#dadce0 transparent;
+  }
+  .profile-scroll::-webkit-scrollbar,.batch-main::-webkit-scrollbar,
+  .side-nav::-webkit-scrollbar,.preview-col::-webkit-scrollbar,
+  .profile-table-wrap::-webkit-scrollbar{width:10px;height:10px}
+  .profile-scroll::-webkit-scrollbar-track,.batch-main::-webkit-scrollbar-track,
+  .side-nav::-webkit-scrollbar-track,.preview-col::-webkit-scrollbar-track,
+  .profile-table-wrap::-webkit-scrollbar-track{background:transparent}
+  .profile-scroll::-webkit-scrollbar-thumb,.batch-main::-webkit-scrollbar-thumb,
+  .side-nav::-webkit-scrollbar-thumb,.preview-col::-webkit-scrollbar-thumb,
+  .profile-table-wrap::-webkit-scrollbar-thumb{
+    background:#dadce0;border-radius:999px;
+    border:2px solid transparent;background-clip:padding-box;
+  }
+  .profile-scroll::-webkit-scrollbar-thumb:hover,.batch-main::-webkit-scrollbar-thumb:hover,
+  .side-nav::-webkit-scrollbar-thumb:hover,.preview-col::-webkit-scrollbar-thumb:hover,
+  .profile-table-wrap::-webkit-scrollbar-thumb:hover{background:#bdc1c6;background-clip:padding-box}
+  .profile-scroll::-webkit-scrollbar-thumb:active,.batch-main::-webkit-scrollbar-thumb:active,
+  .side-nav::-webkit-scrollbar-thumb:active,.preview-col::-webkit-scrollbar-thumb:active,
+  .profile-table-wrap::-webkit-scrollbar-thumb:active{background:#9aa0a6;background-clip:padding-box}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  h1,h2,h3{margin:0;font-weight:600}
+  p{margin:0}
+  .hidden{display:none!important}
+
+  /* ---------- 窗口标题栏 ---------- */
+  .titlebar{
+    height:40px;display:flex;align-items:stretch;gap:9px;padding:0 0 0 14px;
+    background:#fff;border-bottom:1px solid var(--line-soft);
+    position:relative;z-index:60;font-size:14px;flex:none;
+  }
+  .titlebar .tb-logo{width:20px;height:20px;flex:none;align-self:center}
+  .titlebar .tb-name{font-weight:500;letter-spacing:.1px;align-self:center}
+  /* Chrome on Windows 原生窗口按钮：无间距、贴齐右/上/下边缘，46px 宽矩形 */
+  .win-controls{margin-left:auto;margin-bottom:-1px;display:flex;align-items:stretch}
+  .win-controls button{
+    width:46px;border:0;padding:0;background:transparent;color:#202124;
+    display:grid;place-items:center;border-radius:0;
+  }
+  .win-controls button svg{width:11px;height:11px;display:block}
+  .win-controls button:focus-visible{outline-offset:-2px}
+  .win-controls button:hover{background:#e8eaed}
+  .win-controls button:active{background:#dadce0}
+  .win-controls button.close:hover{background:#e81123;color:#fff}
+  .win-controls button.close:active{background:#c50f1f;color:#fff}
+
+  /* ---------- 通用按钮 / 表单 ---------- */
+  .btn{
+    min-height:40px;padding:0 18px;border-radius:999px;border:1px solid transparent;
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    font-size:14px;font-weight:500;background:#fff;white-space:nowrap;
+    transition:background .15s,box-shadow .15s,border-color .15s;
+  }
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn-primary:hover{background:var(--blue-dark);box-shadow:0 1px 3px rgba(26,115,232,.4)}
+  .btn-primary:disabled{background:#bdc1c6;cursor:not-allowed;box-shadow:none}
+  .btn-outline{border-color:var(--line);color:var(--blue)}
+  .btn-outline:hover{background:#f6fafe;border-color:#c6dafc}
+  .btn-ghost{color:var(--blue)}
+  .btn-ghost:hover{background:var(--blue-soft)}
+  .btn-danger-outline{border-color:#f2c6c2;color:var(--red)}
+  .btn-danger-outline:hover{background:#fce8e6}
+  .btn-sm{min-height:36px;padding:0 14px;font-size:13.5px}
+  .icon-btn{
+    width:40px;height:40px;min-height:40px;border-radius:50%;border:1px solid transparent;
+    background:transparent;display:grid;place-items:center;color:var(--muted);flex:none;
+  }
+  .icon-btn:hover{background:#f1f3f4}
+  .icon-btn.active{background:var(--blue-soft);color:var(--blue)}
+  .icon-btn svg{width:20px;height:20px}
+  .text-input,select.text-input{
+    min-height:42px;padding:0 13px;border:1px solid var(--line);border-radius:10px;
+    background:#fff;font-size:14px;width:100%;
+  }
+  .text-input:focus{border-color:var(--blue);outline:2px solid rgba(26,115,232,.25);outline-offset:0}
+  label.field{display:block;font-size:13px;color:var(--muted);font-weight:500}
+  label.field .text-input{margin-top:6px;color:var(--ink);font-weight:400}
+  .link-btn{background:none;border:0;color:var(--blue);font-size:13.5px;font-weight:500;padding:6px 4px;min-height:36px}
+  .link-btn:hover{text-decoration:underline}
+  .link-btn.danger{color:var(--red)}
+
+  /* ---------- 自定义下拉框（统一美化所有 select） ---------- */
+  select.text-input{appearance:none;-webkit-appearance:none}
+  .dd{position:relative;margin-top:6px}
+  .dd-native{
+    position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;
+    opacity:0;pointer-events:none;margin:0!important;padding:0!important;border:0!important;
+  }
+  .dd-trigger{
+    width:100%;min-height:44px;display:flex;align-items:center;gap:10px;text-align:left;
+    padding:0 12px 0 14px;background:#fff;border:1px solid var(--line);border-radius:12px;
+    font-size:14px;color:var(--ink);cursor:pointer;
+    transition:border-color .15s,background .15s,box-shadow .15s;
+  }
+  .dd-trigger:hover{border-color:#bdc1c6;background:#fbfcfe}
+  .dd-trigger:focus-visible{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,115,232,.22)}
+  .dd.open .dd-trigger{border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,115,232,.22);background:#fff}
+  .dd-value{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dd-chevron{
+    width:20px;height:20px;flex:none;color:var(--muted);
+    transition:transform .2s ease,color .15s;
+  }
+  .dd-trigger:hover .dd-chevron{color:#3c4043}
+  .dd.open .dd-chevron{transform:rotate(180deg);color:var(--blue)}
+  .dd-panel{
+    position:absolute;top:calc(100% + 6px);left:0;z-index:90;
+    min-width:100%;width:max-content;max-width:min(340px,calc(100vw - 32px));
+    background:#fff;border:1px solid var(--line-soft);border-radius:14px;
+    box-shadow:0 2px 6px rgba(60,64,67,.12),0 16px 40px rgba(60,64,67,.20);
+    padding:6px;max-height:min(320px,60vh);overflow-y:auto;overscroll-behavior:contain;
+    display:none;transform-origin:top center;
+  }
+  @keyframes dd-in{from{opacity:0;transform:translateY(-5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes dd-in-up{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+  .dd-panel.align-right{left:auto;right:0}
+  .dd-panel.drop-up{top:auto;bottom:calc(100% + 6px);transform-origin:bottom center}
+  .dd.open .dd-panel{display:block;animation:dd-in .16s ease}
+  .dd.open .dd-panel.drop-up{animation-name:dd-in-up}
+  .dd-option{
+    width:100%;min-height:42px;display:flex;align-items:center;gap:10px;text-align:left;
+    border:0;background:transparent;border-radius:9px;padding:8px 10px 8px 12px;
+    font-size:14px;color:#3c4043;cursor:pointer;line-height:1.4;
+    transition:background .12s,color .12s;
+  }
+  .dd-option .dd-option-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dd-option .dd-check{width:18px;height:18px;flex:none;color:var(--blue);opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s}
+  .dd-option:hover,.dd-option.highlighted{background:#f1f3f4}
+  .dd-option.selected{background:var(--blue-soft);color:var(--blue-dark);font-weight:600}
+  .dd-option.selected:hover,.dd-option.selected.highlighted{background:#d3e3fd}
+  .dd-option.selected .dd-check{opacity:1;transform:scale(1)}
+  @media (max-width:520px){
+    .dd-panel{max-width:calc(100vw - 32px)}
+    .dd-trigger{min-height:46px}
+    .dd-option{min-height:44px}
+  }
+
+  /* 开关 */
+  .switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:36px}
+  .switch input{position:absolute;opacity:0;width:40px;height:36px;margin:0;cursor:pointer}
+  .switch .track{
+    width:40px;height:22px;border-radius:999px;background:#bdc1c6;flex:none;position:relative;
+    transition:background .18s;
+  }
+  .switch .track::after{
+    content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .18s;
+  }
+  .switch input:checked + .track{background:var(--blue)}
+  .switch input:checked + .track::after{left:21px}
+  .switch input:focus-visible + .track{outline:2px solid var(--blue);outline-offset:2px}
+  .switch .switch-label{font-size:14px}
+
+  /* 圆形勾选框 */
+  .check{
+    width:26px;height:26px;border-radius:50%;border:2px solid #bdc1c6;background:#fff;
+    display:grid;place-items:center;color:#fff;flex:none;transition:all .15s;
+  }
+  .check svg{width:15px;height:15px;opacity:0;transform:scale(.5);transition:all .15s}
+  .check.on{background:var(--blue);border-color:var(--blue)}
+  .check.on svg{opacity:1;transform:scale(1)}
+
+  /* ============================================================
+     页面一：资料选择
+     ============================================================ */
+  #page-home{
+    flex:1;min-height:0;
+    display:flex;flex-direction:column;overflow:hidden;
+    background:
+      radial-gradient(720px 460px at -6% 6%, rgba(128,231,196,.50), rgba(128,231,196,0) 62%),
+      radial-gradient(760px 420px at 52% -12%, rgba(253,231,168,.65), rgba(253,231,168,0) 62%),
+      radial-gradient(680px 460px at 106% 2%, rgba(248,187,217,.55), rgba(248,187,217,0) 62%),
+      radial-gradient(720px 520px at 104% 104%, rgba(197,202,249,.55), rgba(197,202,249,0) 62%),
+      radial-gradient(560px 420px at -4% 102%, rgba(178,235,242,.45), rgba(178,235,242,0) 62%),
+      #fff;
+  }
+  .home-toolbar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:none;
+    padding:8px 28px 0;max-width:1500px;width:100%;margin:0 auto;
+  }
+  .search-box{position:relative;width:300px;max-width:100%}
+  .search-box svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:19px;height:19px;color:var(--faint);pointer-events:none}
+  .search-box input{
+    width:100%;min-height:38px;border:1px solid transparent;border-radius:999px;
+    background:rgba(241,243,244,.85);padding:0 16px 0 42px;font-size:14px;
+  }
+  .search-box input:focus{background:#fff;border-color:var(--line);outline:2px solid rgba(26,115,232,.25)}
+  .toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .view-toggle{display:flex;background:rgba(241,243,244,.85);border-radius:999px;padding:3px}
+  .view-toggle .icon-btn{width:38px;height:36px;min-height:36px}
+  .view-toggle .icon-btn.active{background:#fff;box-shadow:0 1px 3px rgba(60,64,67,.25)}
+
+  .batch-bar{
+    max-width:1500px;width:calc(100% - 56px);margin:12px auto 0;flex:none;
+    background:var(--blue-soft);border:1px solid #c6dafc;border-radius:16px;
+    padding:8px 10px 8px 20px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  }
+  .batch-bar .bb-count{font-weight:600;color:var(--blue-dark);margin-right:8px}
+  .batch-bar .spacer{flex:1}
+
+  .home-hero{text-align:center;padding:8px 24px 0;flex:none}
+  .home-hero .chrome-logo{width:48px;height:48px;margin:0 auto 8px;display:block}
+  .home-hero h1{font-size:26px;font-weight:500;letter-spacing:.2px}
+  .home-hero p{color:var(--muted);font-size:14.5px;max-width:760px;margin:6px auto 0;line-height:1.55}
+
+  /* 卡片区独立滚动（仿 Chrome 原生资料选择页）：标题与底部固定，
+     只有网格在中间区域滚动；细滚动条、浅灰圆角滑块、轨道透明，
+     内容不溢出时不显示。scrollbar-gutter 固定预留，避免滚动条
+     出现/消失时网格宽度跳动导致每行个数来回变。 */
+  .profile-scroll{
+    flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+  }
+
+  /* 每行个数随窗口宽度自适应（档位见响应式区），卡片保持原生尺寸，
+     网格容器随窗口放宽；最后一行左对齐，添加卡跟在资料后。 */
+  .profile-grid{
+    display:grid;grid-template-columns:repeat(6,1fr);gap:22px;
+    max-width:1500px;width:100%;margin:0 auto;padding:16px 28px 24px;
+  }
+  .profile-card{
+    position:relative;background:var(--card);border:2px solid transparent;border-radius:18px;
+    padding:20px 16px 18px;text-align:center;cursor:pointer;min-height:248px;
+    display:flex;flex-direction:column;align-items:center;
+    transition:transform .18s,box-shadow .18s,border-color .18s,background .18s;
+  }
+  .profile-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-lg);background:#fff}
+  body.batch-mode .profile-card.selected{border-color:var(--blue);background:#f4f8fe}
+  .profile-card .p-name{font-size:15.5px;font-weight:500;padding:0 34px;word-break:break-all}
+  .profile-card .p-menu-btn{
+    position:absolute;top:8px;right:8px;width:36px;height:36px;min-height:36px;border:0;
+    background:transparent;border-radius:50%;color:var(--muted);font-size:19px;line-height:1;
+    display:grid;place-items:center;
+  }
+  .profile-card .p-menu-btn:hover{background:#e8eaed}
+  .profile-card .p-check{position:absolute;top:14px;left:14px;display:none}
+  body.batch-mode .profile-card .p-check{display:grid}
+  .avatar-wrap{position:relative;margin:22px auto 14px;width:112px;height:112px;flex:none}
+  .avatar{width:112px;height:112px;border-radius:50%;overflow:hidden;display:block}
+  .avatar svg{width:100%;height:100%;display:block}
+  .status-dot{
+    position:absolute;right:5px;bottom:5px;width:17px;height:17px;border-radius:50%;
+    background:#dadce0;border:3px solid #fff;transition:background-color .25s ease;
+  }
+  .status-dot.running{background:#34a853}
+  .p-meta{margin-top:auto;width:100%}
+  .p-last{color:var(--faint);font-size:12.5px;margin-bottom:9px}
+  .p-tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+  .tag{
+    font-size:12px;color:var(--muted);background:#fff;border:1px solid var(--line-soft);
+    border-radius:999px;padding:2px 10px;white-space:nowrap;
+  }
+  .add-card{background:rgba(255,255,255,.55);border:2px dashed #c9ced6}
+  .add-card:hover{border-color:var(--blue);background:#f4f8fe}
+  .add-circle{
+    width:112px;height:112px;border-radius:50%;background:#eef0f2;margin:22px auto 14px;
+    display:grid;place-items:center;color:#5f6368;font-size:42px;font-weight:300;line-height:1;
+  }
+  .add-card .p-last{color:var(--muted)}
+  .no-result{grid-column:1/-1;text-align:center;color:var(--muted);padding:44px 0;font-size:15px}
+
+  /* 卡片 ⋮ 菜单：挂在 body 层级、fixed 定位，避免被后续卡片盖住 */
+  .card-menu{
+    position:fixed;top:0;left:0;z-index:120;width:220px;max-width:calc(100vw - 16px);
+    background:#fff;border-radius:14px;
+    box-shadow:0 2px 6px rgba(60,64,67,.12),0 16px 40px rgba(60,64,67,.20);
+    border:1px solid var(--line-soft);padding:6px;text-align:left;
+    display:none;transform-origin:top right;
+  }
+  .card-menu.open{display:block;animation:dd-in .16s ease}
+  .card-menu.drop-up{transform-origin:bottom right;animation-name:dd-in-up}
+  .card-menu button{
+    width:100%;min-height:42px;border:0;background:transparent;border-radius:9px;
+    padding:8px 12px;text-align:left;font-size:14px;display:flex;align-items:center;gap:10px;
+    color:#3c4043;line-height:1.4;transition:background .12s,color .12s;
+  }
+  .card-menu button:hover{background:#f1f3f4}
+  .card-menu button.danger{color:var(--red)}
+  .card-menu button.danger:hover{background:#fce8e6}
+  .card-menu hr{border:0;border-top:1px solid var(--line-soft);margin:5px 4px}
+
+  /* 列表视图：右侧为 ⋮ 预留固定位置（按钮 36px + 距右缘 12px + 与信息区间隔 12px） */
+  .profile-grid.list-view{grid-template-columns:1fr;max-width:820px;gap:12px}
+  .profile-grid.list-view .profile-card{
+    flex-direction:row;text-align:left;min-height:0;padding:14px 60px 14px 20px;gap:18px;align-items:center;
+  }
+  .profile-grid.list-view .add-card{padding-right:20px}
+  .profile-grid.list-view .p-menu-btn{top:50%;right:12px;transform:translateY(-50%)}
+  .profile-grid.list-view .p-name{padding:0;font-size:16px;flex:none}
+  .profile-grid.list-view .avatar-wrap{width:58px;height:58px;margin:0;order:-1}
+  .profile-grid.list-view .avatar{width:58px;height:58px}
+  .profile-grid.list-view .status-dot{width:13px;height:13px;border-width:2px;right:1px;bottom:1px}
+  .profile-grid.list-view .p-meta{margin:0 0 0 auto;width:auto;min-width:0;text-align:right}
+  .profile-grid.list-view .p-tags{justify-content:flex-end}
+  .profile-grid.list-view .add-circle{width:58px;height:58px;margin:0;order:-1;font-size:28px}
+  .profile-grid.list-view .p-check{position:static;order:-2}
+  @media (max-width:560px){
+    .profile-grid.list-view .profile-card{padding:12px 60px 12px 14px;gap:11px}
+    .profile-grid.list-view .add-card{padding-right:14px}
+    .profile-grid.list-view .avatar-wrap,
+    .profile-grid.list-view .avatar,
+    .profile-grid.list-view .add-circle{width:48px;height:48px}
+    .profile-grid.list-view .add-circle{font-size:24px}
+    .profile-grid.list-view .p-name{font-size:15px}
+    .profile-grid.list-view .p-last{white-space:normal;line-height:1.4;margin-bottom:6px}
+  }
+
+  .home-footer{
+    flex:none;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+    padding:16px 42px 22px;width:100%;
+  }
+  .guest-btn{border-color:#c6dafc;color:var(--blue);background:rgba(255,255,255,.7);padding:0 22px;min-height:44px}
+  .guest-btn svg{width:19px;height:19px}
+  .home-footer .startup{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:15px}
+
+  /* ============================================================
+     页面二：批量设置中心
+     ============================================================ */
+  #page-batch{background:#f8f9fa;flex:1;min-height:0;overflow:hidden}
+  .batch-layout{
+    display:grid;grid-template-columns:236px minmax(0,1fr) 304px;gap:0;
+    max-width:1460px;margin:0 auto;height:100%;align-items:stretch;
+  }
+  /* 左侧导航：固定高度，自身内部滚动 */
+  .side-nav{
+    background:#fff;border-right:1px solid var(--line-soft);padding:16px 12px 20px;
+    min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    display:flex;flex-direction:column;
+  }
+  .back-btn{
+    display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;min-height:44px;
+    padding:0 12px;border-radius:12px;font-size:14.5px;font-weight:500;color:#3c4043;text-align:left;
+    position:relative;transition:background .15s,color .15s;
+  }
+  .back-btn::after{
+    content:"";position:absolute;left:12px;right:12px;bottom:-9px;
+    border-top:1px solid var(--line-soft);
+  }
+  .back-btn .back-arrow{
+    width:28px;height:28px;border-radius:50%;background:#f1f3f4;color:#3c4043;
+    display:grid;place-items:center;flex:none;transition:background .15s,color .15s;
+  }
+  .back-btn .back-arrow svg{width:15px;height:15px}
+  .back-btn:hover{background:#f1f3f4;color:var(--blue-dark)}
+  .back-btn:hover .back-arrow{background:var(--blue-soft);color:var(--blue-dark)}
+  .nav-group-title{font-size:12px;color:var(--faint);font-weight:600;letter-spacing:.06em;padding:18px 12px 7px}
+  .nav-item{
+    display:flex;align-items:center;gap:11px;width:100%;min-height:44px;border:0;background:transparent;
+    border-radius:12px;padding:0 12px;font-size:14.5px;text-align:left;color:#3c4043;position:relative;
+  }
+  .nav-item:hover{background:#f1f3f4}
+  .nav-item.active{background:var(--blue-soft);color:var(--blue-dark);font-weight:600}
+  .nav-icon{
+    width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;
+  }
+  .nav-icon svg{width:17px;height:17px}
+  .nav-badge{
+    margin-left:auto;background:#e8eaed;color:var(--muted);font-size:12px;font-weight:600;
+    border-radius:999px;padding:1px 9px;
+  }
+  .nav-item.active .nav-badge{background:#c6dafc;color:var(--blue-dark)}
+
+  /* 中间内容：固定高度、内部滚动，外层不跟着滚 */
+  .batch-main{
+    padding:26px 28px 40px;min-width:0;min-height:0;height:100%;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  }
+  /* 「用户资料」页：标题、应用范围、批量改名全部固定，
+     只有资料表格区域滚动（表头 sticky，见 .profile-table-wrap） */
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)){
+    display:flex;flex-direction:column;overflow:hidden;padding-bottom:22px;
+  }
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .batch-head,
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel{flex:none}
+  .batch-page[data-batch-page="profiles"]:not(.hidden){
+    flex:1;min-height:0;display:flex;flex-direction:column;
+  }
+  .batch-page[data-batch-page="profiles"] > .panel{flex:none}
+  .batch-page[data-batch-page="profiles"] > .panel.profile-list-panel{
+    flex:1;min-height:0;display:flex;flex-direction:column;margin-bottom:0;
+  }
+  .profile-list-panel > .panel-head{flex:none}
+  .profile-table-wrap{
+    flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+  }
+  .profile-table-wrap thead th{
+    position:sticky;top:0;z-index:2;background:var(--card);
+    box-shadow:inset 0 -1px 0 var(--line-soft);
+  }
+  /* 用户资料页固定区紧凑排布，把高度让给可滚动的表格 */
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)){
+    padding-top:20px;padding-bottom:18px;
+  }
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .batch-head{margin-bottom:14px}
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel,
+  .batch-page[data-batch-page="profiles"] > .panel{padding:16px 20px;margin-bottom:14px}
+  .batch-page[data-batch-page="profiles"] > .panel.profile-list-panel{margin-bottom:0}
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chips{
+    flex-wrap:nowrap;overflow-x:auto;overscroll-behavior:contain;
+    margin-top:11px;padding-bottom:2px;scrollbar-width:none;
+  }
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chips::-webkit-scrollbar{display:none}
+  .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chip{flex:none}
+  .batch-page[data-batch-page="profiles"] .panel-head > div:first-child{
+    display:flex;align-items:baseline;gap:10px;min-width:0;
+  }
+  .batch-page[data-batch-page="profiles"] .panel-head p{
+    margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .batch-page[data-batch-page="profiles"] > .panel:first-child .panel-body{
+    display:flex;align-items:flex-end;gap:14px;margin-top:12px;
+  }
+  .batch-page[data-batch-page="profiles"] > .panel:first-child .form-grid{flex:1;min-width:0}
+  .batch-page[data-batch-page="profiles"] > .panel:first-child .panel-body > div:last-child{
+    margin-top:0!important;flex:none;
+  }
+  .batch-page[data-batch-page="profiles"] .panel-head h3{flex:none;white-space:nowrap}
+  .profile-list-panel > .panel-head{flex-wrap:nowrap;align-items:center}
+  .profile-list-panel .panel-head p{display:none}
+  .profile-list-panel .head-actions{flex:none}
+  .profile-list-panel .panel-body{margin-top:12px}
+  /* 表格列宽收紧，常规宽度下不出现横向滚动 */
+  .profile-table-wrap th,.profile-table-wrap td{padding:10px;white-space:nowrap}
+  .profile-table-wrap .profile-cell{min-width:168px;gap:10px}
+  .profile-table-wrap .name-input{width:104px}
+  .profile-table-wrap .theme-dots{gap:4px}
+  .profile-table-wrap .theme-dot{width:19px;height:19px;min-height:19px}
+  .batch-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .batch-head h2{font-size:25px;font-weight:600}
+  .batch-head .btn{margin-left:auto;background:#fff}
+  .panel{
+    background:#fff;border:1px solid var(--line-soft);border-radius:18px;
+    padding:22px 24px;margin-bottom:18px;box-shadow:0 1px 2px rgba(60,64,67,.05);
+  }
+  .panel-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .panel-head h3{font-size:17px}
+  .panel-head p{color:var(--muted);font-size:13.5px;margin-top:2px}
+  .panel-head .head-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .panel .panel-body{margin-top:16px}
+
+  /* 应用范围 */
+  .scope-count{
+    background:var(--blue-soft);color:var(--blue-dark);font-weight:700;font-size:13px;
+    border-radius:999px;padding:3px 12px;white-space:nowrap;
+  }
+  .scope-links{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
+  .scope-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .scope-chip{
+    display:inline-flex;align-items:center;gap:8px;background:var(--card);
+    border:1px solid var(--line-soft);border-radius:999px;padding:5px 6px 5px 13px;font-size:13.5px;font-weight:500;
+  }
+  .scope-chip .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .scope-chip button{
+    width:26px;height:26px;min-height:26px;border:0;border-radius:50%;background:transparent;
+    color:var(--faint);font-size:15px;line-height:1;display:grid;place-items:center;
+  }
+  .scope-chip button:hover{background:#e8eaed;color:var(--ink)}
+  .scope-empty{color:var(--red);font-size:13.5px;margin-top:12px}
+
+  /* 统计卡 / 模块卡 */
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:18px}
+  .stat-card{background:#fff;border:1px solid var(--line-soft);border-radius:18px;padding:20px 22px}
+  .stat-card .stat-num{font-size:32px;font-weight:600;line-height:1.15}
+  .stat-card .stat-label{color:var(--muted);font-size:13.5px;margin-top:3px}
+  .module-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .module-card{
+    background:#fff;border:1px solid var(--line-soft);border-radius:18px;padding:20px;
+    text-align:left;transition:box-shadow .16s,transform .16s,border-color .16s;width:100%;
+  }
+  .module-card:hover{box-shadow:var(--shadow);transform:translateY(-2px);border-color:#d3e3fd}
+  .module-icon{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;margin-bottom:13px}
+  .module-icon svg{width:22px;height:22px}
+  .module-card h4{margin:0 0 4px;font-size:15.5px;font-weight:600}
+  .module-card p{color:var(--muted);font-size:13.5px;line-height:1.55}
+
+  /* 表格：横向溢出只在表格区内滚动，不带动整页 */
+  .table-wrap{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;border:1px solid var(--line-soft);border-radius:14px}
+  .table-wrap.profile-table-wrap{overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}
+  th{
+    text-align:left;color:var(--muted);font-weight:600;font-size:12.5px;letter-spacing:.02em;
+    padding:11px 14px;background:var(--card);border-bottom:1px solid var(--line-soft);white-space:nowrap;
+  }
+  td{padding:12px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fbfcfe}
+  .result-tag{font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;white-space:nowrap}
+  .result-ok{background:#e6f4ea;color:#137333}
+  .result-warn{background:#fef7e0;color:var(--amber)}
+  .group-tag{font-size:12px;background:#f1f3f4;color:var(--muted);border-radius:999px;padding:2px 10px;white-space:nowrap}
+
+  /* 单选卡 */
+  .radio-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .radio-card{
+    border:2px solid var(--line-soft);border-radius:16px;padding:17px 18px;background:#fff;
+    text-align:left;position:relative;transition:border-color .15s,background .15s;width:100%;
+  }
+  .radio-card:hover{border-color:#c9ced6}
+  .radio-card.active{border-color:var(--blue);background:#f4f8fe}
+  .radio-card .rc-title{font-weight:600;font-size:15px;display:flex;align-items:center;gap:9px;padding-right:26px}
+  .radio-card .rc-desc{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.55}
+  .radio-dot{
+    position:absolute;top:16px;right:16px;width:20px;height:20px;border-radius:50%;
+    border:2px solid #bdc1c6;display:grid;place-items:center;
+  }
+  .radio-card.active .radio-dot{border-color:var(--blue)}
+  .radio-dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--blue);transform:scale(0);transition:transform .15s}
+  .radio-card.active .radio-dot::after{transform:scale(1)}
+  .radio-grid.four{grid-template-columns:repeat(4,1fr)}
+  .digital-examples{display:flex;gap:6px;margin-top:11px}
+  .digital-examples span{
+    width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:15px;
+    display:grid;place-items:center;flex:none;line-height:1;
+  }
+  .preview-chip .preview-avatar{
+    width:28px;height:28px;border-radius:50%;overflow:hidden;flex:none;display:block;
+  }
+  .preview-chip .preview-avatar svg{width:100%;height:100%;display:block}
+  .preview-chip.has-avatar{padding:4px 14px 4px 5px}
+  .avatar-style-control{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--muted);font-weight:500;flex-wrap:wrap}
+
+  /* 开关行 */
+  .switch-rows{display:flex;flex-direction:column}
+  .switch-row{
+    display:flex;align-items:center;gap:16px;padding:13px 2px;border-bottom:1px solid var(--line-soft);
+  }
+  .switch-row:last-child{border-bottom:0}
+  .switch-row .sr-text{flex:1;min-width:0}
+  .switch-row .sr-title{font-weight:500;font-size:14.5px}
+  .switch-row .sr-desc{color:var(--muted);font-size:13px;margin-top:1px}
+
+  /* 表单网格 */
+  .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .form-grid.cols-2{grid-template-columns:repeat(2,1fr)}
+  .stepper{display:flex;align-items:center;gap:0;margin-top:6px}
+  .stepper button{
+    width:42px;height:42px;min-height:42px;border:1px solid var(--line);background:#fff;
+    font-size:19px;color:var(--blue);display:grid;place-items:center;
+  }
+  .stepper button:first-child{border-radius:10px 0 0 10px}
+  .stepper button:last-child{border-radius:0 10px 10px 0}
+  .stepper button:hover{background:#f6fafe}
+  .stepper input{
+    width:64px;height:42px;border:1px solid var(--line);border-left:0;border-right:0;
+    text-align:center;font-size:15px;font-weight:600;
+  }
+  input[type="range"]{width:100%;accent-color:var(--blue);min-height:36px;margin-top:4px}
+  .preview-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .preview-chip{
+    display:inline-flex;align-items:center;gap:8px;background:var(--blue-soft);color:var(--blue-dark);
+    border-radius:999px;padding:5px 14px;font-size:13.5px;font-weight:600;
+  }
+  .preview-chip .dot{width:10px;height:10px;border-radius:50%}
+  .preview-note{color:var(--muted);font-size:13px;margin-top:12px}
+
+  /* 资料表格 */
+  .profile-cell{display:flex;align-items:center;gap:12px;min-width:190px}
+  .mini-avatar-wrap{position:relative;width:40px;height:40px;flex:none}
+  .mini-avatar{width:40px;height:40px;border-radius:50%;overflow:hidden;display:block}
+  .mini-avatar svg{width:100%;height:100%;display:block}
+  .mini-avatar-wrap .status-dot{width:11px;height:11px;border-width:2px;right:0;bottom:0}
+  .name-input{
+    border:1px solid transparent;border-radius:8px;padding:5px 9px;font-weight:600;font-size:14.5px;
+    width:128px;background:transparent;min-height:36px;
+  }
+  .name-input:hover{border-color:var(--line)}
+  .name-input:focus{border-color:var(--blue);background:#fff;outline:none}
+  .cell-sub{color:var(--faint);font-size:12px;padding-left:9px}
+  .theme-dots{display:flex;gap:5px}
+  .theme-dot{
+    width:22px;height:22px;min-height:22px;border-radius:50%;border:2px solid transparent;
+    padding:0;position:relative;flex:none;
+  }
+  .theme-dot.active{border-color:#fff;box-shadow:0 0 0 2px var(--blue)}
+  .row-check{width:24px;height:24px;min-height:24px;border:0;background:transparent;padding:0;display:grid;place-items:center}
+
+  /* 起始页网址行 */
+  .url-rows{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .url-row{display:flex;align-items:center;gap:10px}
+  .drag-handle{color:#bdc1c6;cursor:grab;font-size:17px;letter-spacing:1px;padding:8px 2px;user-select:none;flex:none}
+  .url-row .text-input{flex:1}
+  .url-del{color:var(--faint)}
+  .url-del:hover{background:#fce8e6;color:var(--red)}
+
+  /* 扩展行 */
+  .ext-row{
+    display:flex;align-items:center;gap:15px;padding:15px 2px;border-bottom:1px solid var(--line-soft);
+    flex-wrap:wrap;
+  }
+  .ext-row:last-child{border-bottom:0}
+  .ext-icon{
+    width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex:none;
+    color:#fff;font-weight:700;font-size:19px;
+  }
+  .ext-info{flex:1;min-width:170px}
+  .ext-info .ext-name{font-weight:600;font-size:15px}
+  .ext-info .ext-meta{color:var(--muted);font-size:12.5px;margin-top:1px}
+  .segmented{
+    display:flex;background:#f1f3f4;border-radius:999px;padding:3px;flex-wrap:wrap;gap:2px;
+  }
+  .segmented button{
+    border:0;background:transparent;border-radius:999px;padding:0 13px;min-height:34px;
+    font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap;
+  }
+  .segmented button.active{background:#fff;color:var(--blue-dark);font-weight:600;box-shadow:0 1px 3px rgba(60,64,67,.22)}
+
+  /* 书签树 / 差异统计 */
+  .bookmark-tree{margin-top:18px;border:1px solid var(--line-soft);border-radius:14px;padding:14px 18px;background:var(--card)}
+  .tree-row{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:14px}
+  .tree-row.child{padding-left:34px;color:#3c4043}
+  .tree-row svg{width:18px;height:18px;color:#f9ab00;flex:none}
+  .tree-row .tree-count{margin-left:auto;color:var(--faint);font-size:13px}
+  .diff-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+  .diff-cell{border-radius:14px;padding:16px;text-align:center}
+  .diff-cell .diff-num{font-size:26px;font-weight:700;line-height:1.2}
+  .diff-cell .diff-label{font-size:13px;margin-top:2px}
+  .diff-add{background:#e6f4ea;color:#137333}
+  .diff-del{background:#fce8e6;color:var(--red)}
+  .diff-skip{background:#f1f3f4;color:var(--muted)}
+  .io-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  .io-note{color:var(--muted);font-size:13.5px;margin-top:16px;line-height:1.7}
+
+  /* 右侧预览栏 */
+  .preview-col{
+    min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    padding:26px 22px 30px 2px;
+  }
+  .preview-card{
+    background:#fff;border:1px solid var(--line-soft);border-radius:20px;padding:20px;
+    box-shadow:0 1px 2px rgba(60,64,67,.06);
+  }
+  .preview-card h3{font-size:17px;margin-bottom:14px}
+  .impact-card{
+    background:linear-gradient(135deg,#1a73e8,#7b5cd6);color:#fff;border-radius:16px;padding:17px 18px;
+  }
+  .impact-card .impact-num{font-size:27px;font-weight:700;line-height:1.2}
+  .impact-card .impact-names{font-size:13px;opacity:.92;margin-top:5px;line-height:1.6;word-break:break-all}
+  .change-list{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:13px}
+  .change-list li{display:flex;gap:11px;font-size:13.5px;line-height:1.55}
+  .change-num{
+    width:22px;height:22px;border-radius:50%;background:var(--blue-soft);color:var(--blue-dark);
+    font-size:12px;font-weight:700;display:grid;place-items:center;flex:none;margin-top:1px;
+  }
+  .change-list b{font-weight:600}
+  .change-list span{color:var(--muted)}
+  .warn-card{
+    background:#fef7e0;border:1px solid #feefc3;border-radius:14px;padding:13px 15px;
+    font-size:13px;color:#7a4a00;line-height:1.65;margin-top:18px;
+  }
+  .preview-actions{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+  .preview-actions .btn{width:100%;min-height:46px}
+
+  /* 修改头像弹窗 */
+  .avatar-modal{
+    width:min(560px,100%);max-height:calc(100dvh - 36px);
+    display:flex;flex-direction:column;padding:24px 28px 20px;
+  }
+  .avatar-modal-head{display:flex;align-items:center;gap:12px;flex:none}
+  .avatar-modal-head h3{flex:1;min-width:0}
+  .avatar-modal-close{width:38px;height:38px;min-height:38px}
+  .avatar-modal-close svg{width:19px;height:19px}
+  .avatar-preview{
+    flex:none;display:flex;align-items:center;gap:18px;margin-top:16px;
+    background:var(--card);border:1px solid var(--line-soft);border-radius:18px;padding:15px 18px;
+  }
+  .avatar-preview-wrap{position:relative;width:96px;height:96px;flex:none}
+  .avatar-preview-img{display:block;width:96px;height:96px;border-radius:50%;overflow:hidden}
+  .avatar-preview-img svg{width:100%;height:100%;display:block}
+  .avatar-preview-wrap .status-dot{width:20px;height:20px;right:4px;bottom:4px}
+  .avatar-preview-name{font-size:19px;font-weight:600;word-break:break-all;line-height:1.35}
+  .avatar-preview-state{color:var(--muted);font-size:13.5px;margin-top:3px}
+  .avatar-scroll{
+    overflow-y:auto;overscroll-behavior:contain;min-height:0;margin-top:14px;
+    padding:6px 4px 4px;scrollbar-width:thin;scrollbar-color:#dadce0 transparent;
+  }
+  .avatar-scroll::-webkit-scrollbar{width:8px}
+  .avatar-scroll::-webkit-scrollbar-track{background:transparent}
+  .avatar-scroll::-webkit-scrollbar-thumb{background:#dadce0;border-radius:999px}
+  .avatar-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px 8px}
+  .avatar-option{
+    border:0;background:transparent;padding:2px 0;display:flex;flex-direction:column;
+    align-items:center;cursor:pointer;border-radius:14px;
+  }
+  .avatar-option-circle{
+    position:relative;width:64px;max-width:100%;aspect-ratio:1;border-radius:50%;
+    border:3px solid transparent;display:block;flex:none;
+    transition:transform .16s,border-color .16s,box-shadow .16s;
+  }
+  .avatar-option-img{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden}
+  .avatar-option-img svg{width:100%;height:100%;display:block}
+  .avatar-option-img img,.avatar img,.mini-avatar img,#avatar-preview-img img{width:100%;height:100%;display:block;border-radius:50%}
+  .avatar-option:hover .avatar-option-circle,.avatar-option:focus-visible .avatar-option-circle{
+    transform:scale(1.07);border-color:#bdc1c6;box-shadow:0 4px 14px rgba(60,64,67,.18);
+  }
+  .avatar-option.selected .avatar-option-circle{border-color:var(--blue)}
+  .avatar-option-check{
+    position:absolute;right:-3px;bottom:-3px;width:23px;height:23px;border-radius:50%;
+    background:var(--blue);color:#fff;border:2.5px solid #fff;display:grid;place-items:center;
+    opacity:0;transform:scale(.5);transition:opacity .15s,transform .15s;pointer-events:none;
+  }
+  .avatar-option-check svg{width:13px;height:13px}
+  .avatar-option.selected .avatar-option-check{opacity:1;transform:scale(1)}
+  .avatar-option-label{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.3;white-space:nowrap}
+  .avatar-option.selected .avatar-option-label{color:var(--blue-dark);font-weight:600}
+  .avatar-section-label{font-size:13.5px;font-weight:600;margin:18px 2px 10px}
+  .avatar-digital-row{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .avatar-digital-row .avatar-option-circle{width:56px}
+  .avatar-modal .modal-actions{flex:none;margin-top:18px}
+  .mini-avatar-btn{
+    border:0;padding:0;background:transparent;border-radius:50%;display:block;cursor:pointer;
+    transition:transform .15s,box-shadow .15s;
+  }
+  .mini-avatar-btn:hover{transform:scale(1.06);box-shadow:0 0 0 3px #c6dafc}
+  .mini-avatar-wrap .status-dot{pointer-events:none}
+  @media (max-width:560px){
+    .avatar-modal{padding:20px 18px 16px;max-height:calc(100dvh - 24px)}
+    .avatar-preview{gap:14px;padding:13px 15px}
+    .avatar-preview-wrap,.avatar-preview-img{width:84px;height:84px}
+    .avatar-grid{grid-template-columns:repeat(4,1fr)}
+    .avatar-digital-row{grid-template-columns:repeat(6,1fr);gap:6px}
+    .avatar-digital-row .avatar-option-circle{width:44px}
+    .avatar-option-circle{width:60px}
+  }
+
+  /* Toast */
+  .toast{
+    position:fixed;left:50%;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,18px);background:#202124;color:#fff;border-radius:12px;
+    padding:13px 20px;font-size:14px;box-shadow:var(--shadow-lg);z-index:200;
+    opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;
+    max-width:min(92vw,560px);text-align:center;line-height:1.5;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* 模态框 */
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(32,33,36,.48);z-index:150;
+    display:none;place-items:center;padding:20px;
+  }
+  .modal-backdrop.open{display:grid}
+  .modal{
+    background:#fff;border-radius:24px;width:min(480px,100%);padding:30px 30px 26px;
+    box-shadow:var(--shadow-lg);
+  }
+  .modal h3{font-size:20px}
+  .modal .modal-desc{color:var(--muted);font-size:14px;margin-top:7px;line-height:1.65}
+  .progress-track{height:8px;background:#e8eaed;border-radius:999px;overflow:hidden;margin:22px 0 6px}
+  .progress-fill{height:100%;width:0;background:var(--blue);border-radius:999px;transition:width .55s ease}
+  .progress-pct{text-align:right;color:var(--muted);font-size:12.5px}
+  .apply-steps{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+  .apply-steps li{
+    display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:11px;
+    font-size:14.5px;color:var(--faint);
+  }
+  .step-state{
+    width:24px;height:24px;border-radius:50%;border:2px solid #dadce0;flex:none;
+    display:grid;place-items:center;color:#fff;font-size:13px;
+  }
+  .apply-steps li.doing{color:var(--ink);background:#f4f8fe;font-weight:500}
+  .apply-steps li.doing .step-state{border-color:var(--blue);border-top-color:transparent;animation:spin .7s linear infinite}
+  .apply-steps li.done{color:#137333}
+  .apply-steps li.done .step-state{background:var(--green);border-color:var(--green)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
+  .modal .text-input{margin-top:14px}
+  .modal .danger-confirm{color:var(--red,#d93025);font-weight:500}
+  /* 无边框窗口边缘缩放热区（应用模式生效，浏览器中不可见不影响布局） */
+  .rz{position:fixed;z-index:9999;user-select:none}
+  .rz-n{top:0;left:170px;right:150px;height:4px;cursor:ns-resize}
+  .rz-s{bottom:0;left:10px;right:10px;height:6px;cursor:ns-resize}
+  .rz-w{left:0;top:10px;bottom:10px;width:6px;cursor:ew-resize}
+  .rz-e{right:0;top:10px;bottom:10px;width:6px;cursor:ew-resize}
+  .rz-nw{left:0;top:0;width:14px;height:14px;cursor:nwse-resize}
+  .rz-sw{left:0;bottom:0;width:14px;height:14px;cursor:nesw-resize}
+  .rz-se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:1180px){
+    .batch-layout{grid-template-columns:224px minmax(0,1fr)}
+    .preview-col{display:none}
+    .module-grid{grid-template-columns:repeat(2,1fr)}
+  }
+  /* 资料网格列数档位：≥1700 六个 / 1400–1699 五个 / 1100–1399 四个 /
+     850–1099 三个 / 560–849 两个 / <560 一个，卡片宽始终约 215–250px */
+  @media (max-width:1699px){
+    .profile-grid{grid-template-columns:repeat(5,1fr);max-width:1300px}
+  }
+  @media (max-width:1399px){
+    .profile-grid{grid-template-columns:repeat(4,1fr);max-width:1060px}
+  }
+  @media (max-width:1099px){
+    .profile-grid{grid-template-columns:repeat(3,1fr);max-width:830px}
+  }
+  @media (max-width:849px){
+    .profile-grid{grid-template-columns:repeat(2,1fr);max-width:540px}
+  }
+  @media (max-width:559px){
+    .profile-grid{grid-template-columns:1fr;max-width:282px}
+  }
+  @media (max-width:980px){
+    .stat-grid{grid-template-columns:repeat(2,1fr)}
+    .radio-grid,.form-grid{grid-template-columns:1fr}
+    .radio-grid.four{grid-template-columns:repeat(2,1fr)}
+    .form-grid.cols-2{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    .radio-grid.four{grid-template-columns:1fr}
+  }
+  @media (max-width:820px){
+    .batch-layout{display:flex;flex-direction:column}
+    .side-nav{
+      flex:none;height:auto;border-right:0;border-bottom:1px solid var(--line-soft);
+      padding:10px 14px;overflow:visible;
+    }
+    .batch-main{flex:1;height:auto}
+    .side-nav .nav-scroll{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+    .side-nav .nav-item{width:auto;flex:none;padding:0 14px 0 8px}
+    .side-nav .nav-badge{margin-left:2px}
+    .nav-group-title{display:none}
+    .back-btn{width:auto;align-self:flex-start;margin-bottom:6px}
+    .back-btn::after{display:none}
+    .batch-main{padding:20px 16px 36px}
+    .home-toolbar{padding:14px 16px 2px}
+    .search-box{width:100%}
+    .toolbar-right{margin-left:0}
+    .batch-bar{width:calc(100% - 32px)}
+    .profile-grid{padding:20px 16px 22px;gap:14px}
+    .home-hero{padding:14px 18px 2px}
+    .home-hero .chrome-logo{width:52px;height:52px;margin-bottom:10px}
+    .home-footer{padding:12px 18px 16px}
+    .home-footer .startup{margin-left:0}
+    .home-hero h1{font-size:28px}
+    .home-hero p{font-size:15px}
+    .module-grid{grid-template-columns:1fr}
+    .panel{padding:19px 17px}
+    .diff-grid{grid-template-columns:repeat(3,1fr);gap:9px}
+    .diff-cell{padding:13px 6px}
+    .hide-mobile{display:none}
+    th,td{padding:11px 10px}
+  }
+  @media (max-width:460px){
+    .profile-card{min-height:236px;padding:16px 8px 15px}
+    .p-last{font-size:11.5px;white-space:nowrap}
+    .p-tags{flex-wrap:nowrap;gap:4px}
+    .tag{font-size:11px;padding:2px 7px}
+    .avatar-wrap,.avatar{width:100px;height:100px}
+    .add-circle{width:100px;height:100px;font-size:38px}
+    .stat-grid{grid-template-columns:repeat(2,1fr);gap:11px}
+    .segmented{width:100%}
+    .segmented button{flex:1;padding:0 6px;font-size:12.5px}
+  }
+  /* 窗口变矮时压缩标题区，靠卡片区滚动，标题与底部不被挤出屏幕 */
+  @media (max-height:780px){
+    .home-hero{padding-top:12px}
+    .home-hero .chrome-logo{width:50px;height:50px;margin-bottom:9px}
+    .home-hero h1{font-size:27px}
+    .home-hero p{font-size:14.5px;margin-top:7px}
+    .profile-grid{padding-top:18px}
+    .home-footer{padding-top:10px;padding-bottom:14px}
+  }
+  /* 矮窗口下「用户资料」页压缩固定区，给表格留出可滚动高度 */
+  @media (max-height:820px){
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)){
+      padding-top:16px;padding-bottom:14px;
+    }
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .batch-head{margin-bottom:12px}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel,
+    .batch-page[data-batch-page="profiles"] > .panel{padding:14px 18px;margin-bottom:12px}
+    .batch-page[data-batch-page="profiles"] > .panel.profile-list-panel{margin-bottom:0}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chips{margin-top:10px}
+    .batch-page[data-batch-page="profiles"] .panel .panel-body{margin-top:10px}
+  }
+  @media (max-width:820px){
+    /* 手机上用户资料页同样只滚表格：压缩固定区，改名三项并排 */
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)){
+      padding:14px 14px 12px;
+    }
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .batch-head{margin-bottom:10px}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel,
+    .batch-page[data-batch-page="profiles"] > .panel{padding:13px 14px;margin-bottom:10px}
+    .batch-page[data-batch-page="profiles"] > .panel.profile-list-panel{margin-bottom:0}
+    .batch-page[data-batch-page="profiles"] .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+    .batch-page[data-batch-page="profiles"] .panel-head p{display:none}
+    .batch-page[data-batch-page="profiles"] > .panel:first-child .panel-body{
+      display:flex;align-items:flex-end;gap:8px;margin-top:9px;
+    }
+    .batch-page[data-batch-page="profiles"] > .panel:first-child .panel-body > div:last-child{margin-top:0!important}
+    .batch-page[data-batch-page="profiles"] > .panel:first-child .panel-body .btn{
+      padding:0 9px;font-size:13px;white-space:normal;line-height:1.35;min-height:38px;
+    }
+    .profile-list-panel > .panel-head{flex-wrap:wrap;gap:8px}
+    .profile-list-panel .head-actions{flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin-left:0;gap:6px}
+    .profile-list-panel .avatar-style-control > span{display:none}
+    .profile-list-panel .head-actions .btn{padding:0 10px;flex:none}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel .panel-head h3,
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-count{flex:none;white-space:nowrap}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-count{padding:2px 8px;font-size:12px}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .batch-head h2{font-size:22px}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) > .panel .panel-head{
+      flex-wrap:nowrap;gap:6px;
+    }
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-links{flex-wrap:nowrap}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-links .link-btn{
+      font-size:12.5px;padding:4px 2px;min-height:32px;white-space:nowrap;
+    }
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chips{margin-top:8px}
+    .batch-page[data-batch-page="profiles"] .text-input{min-height:38px;padding:0 9px}
+    .batch-page[data-batch-page="profiles"] .segmented button{padding:0 10px}
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chips{
+      margin-top:9px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;
+      scrollbar-width:none;
+    }
+    .batch-main:has(> .batch-page[data-batch-page="profiles"]:not(.hidden)) .scope-chip{flex:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+<!-- ======== 窗口标题栏（pywebview-drag-region：应用模式下可拖动窗口） ======== -->
+<header class="titlebar pywebview-drag-region">
+  <svg class="tb-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M6.7 14A20 20 0 0 1 41.3 14L24 24Z"/><path fill="#FBBC05" d="M41.3 14A20 20 0 0 1 24 44L24 24Z"/><path fill="#34A853" d="M24 44A20 20 0 0 1 6.7 14L24 24Z"/><circle cx="24" cy="24" r="10" fill="#fff"/><circle cx="24" cy="24" r="8.2" fill="#4285F4"/></svg>
+  <span class="tb-name">Google Chrome</span>
+  <div class="win-controls">
+    <button type="button" class="win-min" aria-label="最小化"><svg viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M.5 5.5h10"/></svg></button>
+    <button type="button" class="win-max" aria-label="最大化"><svg viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x=".5" y=".5" width="10" height="10"/></svg></button>
+    <button type="button" class="close win-close" aria-label="关闭"><svg viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="m.5.5 10 10M10.5.5l-10 10"/></svg></button>
+  </div>
+</header>
+
+<!-- ============================================================
+     页面一：资料选择
+     ============================================================ -->
+<section id="page-home">
+  <div class="home-toolbar">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="profile-search" type="search" placeholder="搜索用户资料…" aria-label="搜索用户资料">
+    </div>
+    <div class="toolbar-right">
+      <div class="view-toggle" role="group" aria-label="视图切换">
+        <button type="button" class="icon-btn active" id="view-grid" aria-label="网格视图" title="网格视图">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="view-list" aria-label="列表视图" title="列表视图">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
+      <button type="button" class="btn btn-outline" id="btn-batch-mode">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/></svg>
+        批量设置
+      </button>
+      <button type="button" class="btn btn-outline" id="btn-kill-chrome" title="结束所有 Chrome 进程（含后台）">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9.5c.6-1 1.6-1.5 3-1.5s2.4.5 3 1.5M15 15h.01M9 15h.01"/></svg>
+        结束 Chrome
+      </button>
+      <button type="button" class="btn btn-primary" id="btn-batch-create">＋ 批量创建</button>
+    </div>
+  </div>
+
+  <div class="batch-bar hidden" id="batch-bar">
+    <span class="bb-count">已选 <span data-selected-count>7</span> 个资料</span>
+    <button type="button" class="link-btn" data-scope-action="all">全选</button>
+    <button type="button" class="link-btn" data-scope-action="invert">反选</button>
+    <button type="button" class="link-btn" data-scope-action="clear">清空</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-batch-cancel">取消</button>
+    <button type="button" class="btn btn-primary btn-sm" id="btn-enter-batch">进入批量设置中心 →</button>
+  </div>
+
+  <div class="home-hero">
+    <svg class="chrome-logo" viewBox="0 0 48 48" role="img" aria-label="Chrome 标志">
+      <path fill="#EA4335" d="M5.8 13.5A21 21 0 0 1 42.2 13.5L24 24Z"/>
+      <path fill="#FBBC05" d="M42.2 13.5A21 21 0 0 1 24 45L24 24Z"/>
+      <path fill="#34A853" d="M24 45A21 21 0 0 1 5.8 13.5L24 24Z"/>
+      <circle cx="24" cy="24" r="10.5" fill="#fff"/>
+      <circle cx="24" cy="24" r="8.6" fill="#4285F4"/>
+    </svg>
+    <h1>谁在使用 Chrome？</h1>
+    <p>通过使用不同的 Chrome 个人资料，您可以将各种 Chrome 信息分开，例如为朋友和家人创建专属个人资料，或是将工作和娱乐分开。</p>
+  </div>
+
+  <div class="profile-scroll" id="profile-scroll">
+    <div class="profile-grid" id="profile-grid"></div>
+  </div>
+
+  <div class="home-footer">
+    <button type="button" class="btn guest-btn" id="btn-guest">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10.5" r="2.6"/><path d="M6.5 17.5c1.2-1.8 3.1-2.7 5.5-2.7s4.3.9 5.5 2.7"/></svg>
+      访客模式
+    </button>
+    <div class="startup">
+      <span>在 Chrome 启动时显示</span>
+      <label class="switch">
+        <input type="checkbox" id="show-on-startup" checked aria-label="在 Chrome 启动时显示">
+        <span class="track"></span>
+      </label>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     页面二：批量设置中心
+     ============================================================ -->
+<section id="page-batch" class="hidden">
+  <div class="batch-layout">
+
+    <!-- 左侧导航 -->
+    <aside class="side-nav">
+      <button type="button" class="back-btn" id="btn-back-home"><span class="back-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></span>返回资料选择</button>
+      <div class="nav-scroll" id="side-nav-items">
+        <div class="nav-group-title">批量设置中心</div>
+        <button type="button" class="nav-item active" data-page="overview">
+          <span class="nav-icon" style="background:#e8f0fe;color:#1a73e8"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg></span>
+          总览
+        </button>
+        <button type="button" class="nav-item" data-page="create">
+          <span class="nav-icon" style="background:#e6f4ea;color:#1e8e3e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          批量创建
+        </button>
+        <button type="button" class="nav-item" data-page="profiles">
+          <span class="nav-icon" style="background:#f3e8fd;color:#8430ce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></span>
+          用户资料 <span class="nav-badge">8</span>
+        </button>
+        <button type="button" class="nav-item" data-page="startup">
+          <span class="nav-icon" style="background:#fef7e0;color:#b06000"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg></span>
+          起始页
+        </button>
+        <button type="button" class="nav-item" data-page="extensions">
+          <span class="nav-icon" style="background:#fce8e6;color:#d93025"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4a2.5 2.5 0 1 1 5 0h6v6a2.5 2.5 0 1 0 0 5v5h-6a2.5 2.5 0 1 1-5 0H4v-6a2.5 2.5 0 1 0 0-5V4z"/></svg></span>
+          扩展程序 <span class="nav-badge">5</span>
+        </button>
+        <button type="button" class="nav-item" data-page="bookmarks">
+          <span class="nav-icon" style="background:#e0f2f1;color:#00796b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3.5h12V21l-6-4.2L6 21z"/></svg></span>
+          书签
+        </button>
+        <div class="nav-group-title">更多</div>
+        <button type="button" class="nav-item" data-page="appearance">
+          <span class="nav-icon" style="background:#fce4ec;color:#c2185b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><circle cx="8.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9" r="1.4" fill="currentColor" stroke="none"/><circle cx="10" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+          外观与隐私
+        </button>
+        <button type="button" class="nav-item" data-page="io">
+          <span class="nav-icon" style="background:#e8eaed;color:#5f6368"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg></span>
+          导入 / 导出
+        </button>
+        <button type="button" class="nav-item" data-page="history">
+          <span class="nav-icon" style="background:#fff3e0;color:#e65100"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 1 2.3 5.6M4 12V6m0 6h6"/><path d="M12 8v4.5l3 1.8"/></svg></span>
+          操作记录
+        </button>
+      </div>
+    </aside>
+
+    <!-- 中间内容 -->
+    <main class="batch-main">
+      <div class="batch-head">
+        <h2 id="batch-title">总览</h2>
+        <button type="button" class="btn btn-outline" id="btn-save-template-top">保存为模板</button>
+      </div>
+
+      <!-- 应用范围 -->
+      <div class="panel" style="padding:18px 24px">
+        <div class="panel-head" style="margin:0;align-items:center">
+          <h3 style="font-size:15.5px">应用范围</h3>
+          <span class="scope-count">已选 <span data-selected-count>7</span> / 8</span>
+          <div class="scope-links">
+            <button type="button" class="link-btn" data-scope-action="all">全选</button>
+            <button type="button" class="link-btn" data-scope-action="invert">反选</button>
+            <button type="button" class="link-btn" data-scope-action="muse">仅 10Muse 系列</button>
+            <button type="button" class="link-btn" data-scope-action="clear">清空</button>
+          </div>
+        </div>
+        <div class="scope-chips" id="scope-chips"></div>
+        <p class="scope-empty hidden" id="scope-empty">尚未选择任何资料，请先勾选要批量设置的资料。</p>
+      </div>
+
+      <!-- 1. 总览 -->
+      <div class="batch-page" data-batch-page="overview">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-num" id="stat-total">8</div><div class="stat-label">资料总数</div></div>
+          <div class="stat-card"><div class="stat-num" style="color:var(--blue)" data-selected-count>7</div><div class="stat-label">当前已选</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-ext">5</div><div class="stat-label">统一管理扩展</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-bm">128</div><div class="stat-label">模板书签</div></div>
+        </div>
+        <div class="module-grid" id="module-grid"></div>
+        <div class="panel" style="margin-top:18px">
+          <div class="panel-head"><div><h3>最近批量任务</h3><p>最近三次批量操作与回滚入口。</p></div></div>
+          <div class="panel-body table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>操作</th><th>范围</th><th>结果</th><th></th></tr></thead>
+              <tbody id="ov-history-body">
+                <tr><td>今天 09:02</td><td>同步扩展程序（5 个）</td><td>10Muse1–7</td><td><span class="result-tag result-ok">成功</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到今天 09:02 操作前的备份">回滚</button></td></tr>
+                <tr><td>昨天 21:47</td><td>统一起始页（3 个网址）</td><td>10Muse1–7</td><td><span class="result-tag result-ok">成功</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到昨天 21:47 操作前的备份">回滚</button></td></tr>
+                <tr><td>12月16日 15:20</td><td>合并书签（+128，跳过重复 17）</td><td>全部 8 个</td><td><span class="result-tag result-warn">部分完成</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到 12月16日 15:20 操作前的备份">回滚</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 批量创建 -->
+      <div class="batch-page hidden" data-batch-page="create">
+        <div class="panel">
+          <div class="panel-head"><div><h3>命名与数量</h3><p>按「前缀 + 序号」批量生成资料名称，修改后实时预览。</p></div></div>
+          <div class="panel-body">
+            <div class="form-grid">
+              <label class="field">名称前缀
+                <input class="text-input" id="create-prefix" type="text" value="10Muse">
+              </label>
+              <label class="field">起始序号
+                <input class="text-input" id="create-start" type="number" value="8" min="1" max="999">
+              </label>
+              <div>
+                <span class="field" style="display:block">创建数量</span>
+                <div class="stepper">
+                  <button type="button" id="count-minus" aria-label="减少数量">−</button>
+                  <input id="create-count" type="number" value="6" min="1" max="30" aria-label="创建数量">
+                  <button type="button" id="count-plus" aria-label="增加数量">＋</button>
+                </div>
+              </div>
+            </div>
+            <input type="range" id="create-range" min="1" max="30" value="6" aria-label="创建数量滑杆">
+            <div class="preview-chips" id="create-preview"></div>
+            <p class="preview-note" id="create-note"></p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>头像与主题</h3><p>为新资料分配头像，并决定主题色如何匹配。</p></div></div>
+          <div class="panel-body">
+            <div class="radio-grid four" data-radio-group="avatar-mode">
+              <button type="button" class="radio-card active" data-avatar-mode="rotate"><span class="radio-dot"></span><span class="rc-title">轮换头像</span><span class="rc-desc" style="display:block">按顺序依次使用猫、蝴蝶、企鹅、狐狸等内置头像。</span></button>
+              <button type="button" class="radio-card" data-avatar-mode="random"><span class="radio-dot"></span><span class="rc-title">随机头像</span><span class="rc-desc" style="display:block">每个资料随机抽取一个头像，可能重复。</span></button>
+              <button type="button" class="radio-card" data-avatar-mode="uniform"><span class="radio-dot"></span><span class="rc-title">统一头像</span><span class="rc-desc" style="display:block">全部使用同一个头像，仅靠名称区分。</span></button>
+              <button type="button" class="radio-card" data-avatar-mode="digital"><span class="radio-dot"></span><span class="rc-title">数字头像</span><span class="rc-desc" style="display:block">彩色圆底加白色数字，数字与资料序号一致，一眼对号。</span><span class="digital-examples" aria-hidden="true"><span style="background:#00796b">8</span><span style="background:#0f9d8f">9</span><span style="background:#1a73e8">10</span></span></button>
+            </div>
+            <div id="digital-preview" class="hidden">
+              <div class="preview-chips" id="digital-preview-chips" style="margin-top:16px"></div>
+              <p class="preview-note">数字头像预览：数字与上方命名预览的序号同步，改起始序号或数量会自动更新。</p>
+            </div>
+            <div class="switch-rows" style="margin-top:8px">
+              <div class="switch-row">
+                <div class="sr-text"><div class="sr-title">主题色随头像匹配</div><div class="sr-desc">工具栏与新标签页颜色自动取头像主色。</div></div>
+                <label class="switch"><input type="checkbox" checked data-switch-toast="主题色随头像匹配"><span class="track"></span></label>
+              </div>
+              <div class="switch-row">
+                <div class="sr-text"><div class="sr-title">创建桌面快捷方式</div><div class="sr-desc">在桌面为每个新资料生成独立快捷方式。</div></div>
+                <label class="switch"><input type="checkbox" checked data-switch-toast="创建桌面快捷方式"><span class="track"></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>套用模板</h3><p>决定新资料的初始起始页、扩展与书签。</p></div></div>
+          <div class="panel-body">
+            <div class="radio-grid" data-radio-group="create-template">
+              <button type="button" class="radio-card"><span class="radio-dot"></span><span class="rc-title">空白资料</span><span class="rc-desc" style="display:block">与 Chrome 新建资料一致，不带任何配置。</span></button>
+              <button type="button" class="radio-card"><span class="radio-dot"></span><span class="rc-title">克隆「默认」</span><span class="rc-desc" style="display:block">复制默认资料的起始页、扩展与 128 条书签。</span></button>
+              <button type="button" class="radio-card active"><span class="radio-dot"></span><span class="rc-title">我的装机模板</span><span class="rc-desc" style="display:block">套用已保存的装机模板，含扩展清单与书签。</span></button>
+            </div>
+            <div class="form-grid cols-2" style="margin-top:18px">
+              <label class="field">存储位置
+                <input class="text-input" type="text" value="D:\ChromeProfiles\">
+              </label>
+              <label class="field">所属分组
+                <select class="text-input">
+                  <option selected>10Muse 系列</option><option>工作</option><option>娱乐</option><option>未分组</option>
+                </select>
+              </label>
+            </div>
+            <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary" id="btn-do-create">批量创建资料</button>
+              <button type="button" class="btn btn-outline" id="btn-save-template">保存为方案</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 用户资料 -->
+      <div class="batch-page hidden" data-batch-page="profiles">
+        <div class="panel">
+          <div class="panel-head"><div><h3>批量改名</h3><p>对已选资料统一查找替换，或添加后缀；留空的项不处理。</p></div></div>
+          <div class="panel-body">
+            <div class="form-grid">
+              <label class="field">查找<input class="text-input" id="ren-find" type="text" placeholder="例如：10Muse"></label>
+              <label class="field">替换为<input class="text-input" id="ren-replace" type="text" placeholder="例如：Muse-"></label>
+              <label class="field">添加后缀<input class="text-input" id="ren-suffix" type="text" placeholder="例如：-工作"></label>
+            </div>
+            <div style="margin-top:16px">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-preview-rename">预览改名结果</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel profile-list-panel">
+          <div class="panel-head">
+            <div><h3>资料列表</h3><p>勾选与全局应用范围联动；名称可直接编辑，主题色点选切换。</p></div>
+            <div class="head-actions">
+              <div class="avatar-style-control">
+                <span>头像样式</span>
+                <div class="segmented" data-segment-group="avatar-style">
+                  <button type="button" class="active" data-avatar-style="animal">动物头像</button>
+                  <button type="button" data-avatar-style="digital">数字头像</button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-copy-selected">复制所选</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-selected">删除所选</button>
+            </div>
+          </div>
+          <div class="panel-body table-wrap profile-table-wrap">
+            <table>
+              <thead><tr>
+                <th style="width:44px"><span class="sr-only"></span></th><th>资料</th>
+                <th class="hide-mobile">分组</th><th>主题色</th>
+                <th class="hide-mobile">扩展</th><th class="hide-mobile">书签</th>
+                <th>桌面快捷方式</th><th></th>
+              </tr></thead>
+              <tbody id="profile-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 起始页 -->
+      <div class="batch-page hidden" data-batch-page="startup">
+        <div class="panel">
+          <div class="panel-head"><div><h3>启动时</h3><p>统一已选资料打开 Chrome 时显示的页面。</p></div></div>
+          <div class="panel-body">
+            <div class="radio-grid" data-radio-group="startup-mode">
+              <button type="button" class="radio-card" data-mode="1"><span class="radio-dot"></span><span class="rc-title">打开新标签页</span><span class="rc-desc" style="display:block">每次启动显示空白新标签页。</span></button>
+              <button type="button" class="radio-card" data-mode="4"><span class="radio-dot"></span><span class="rc-title">继续浏览上次网页</span><span class="rc-desc" style="display:block">恢复上次关闭时的全部标签页。</span></button>
+              <button type="button" class="radio-card active" data-mode="5"><span class="radio-dot"></span><span class="rc-title">打开特定网页组</span><span class="rc-desc" style="display:block">启动时依次打开下方网址列表。</span></button>
+            </div>
+            <div class="url-rows" id="url-rows"></div>
+            <div style="margin-top:14px">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-url">＋ 添加网址</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>新标签页</h3><p>统一新标签页的外观与快捷方式。</p></div></div>
+          <div class="panel-body switch-rows">
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">显示快捷方式</div><div class="sr-desc">在新标签页显示常用网站快捷方式。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="显示快捷方式"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">统一背景图片</div><div class="sr-desc">所有已选资料使用同一张新标签页背景。</div></div>
+              <label class="switch"><input type="checkbox" data-switch-toast="统一背景图片"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">显示书签栏</div><div class="sr-desc">在地址栏下方始终显示书签栏。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="显示书签栏"><span class="track"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 扩展程序 -->
+      <div class="batch-page hidden" data-batch-page="extensions">
+        <div class="panel">
+          <div class="panel-head">
+            <div><h3>统一扩展清单</h3><p>为每个扩展指定在已选资料中的处理方式。</p></div>
+            <div class="head-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-store">从 Chrome 商店添加</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-add-crx">导入本地 CRX</button>
+            </div>
+          </div>
+          <div class="panel-body" id="ext-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>同步策略</h3><p>控制清单之外的扩展与扩展设置如何处理。</p></div></div>
+          <div class="panel-body switch-rows">
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">清单外扩展保持不变</div><div class="sr-desc">不卸载、不禁用未列入清单的扩展。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="清单外扩展保持不变"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">同步扩展设置</div><div class="sr-desc">连同每个扩展的选项与规则一起同步。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="同步扩展设置"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">固定到工具栏</div><div class="sr-desc">安装后将扩展图标固定显示在工具栏。</div></div>
+              <label class="switch"><input type="checkbox" data-switch-toast="固定到工具栏"><span class="track"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. 书签 -->
+      <div class="batch-page hidden" data-batch-page="bookmarks">
+        <div class="panel">
+          <div class="panel-head"><div><h3>书签来源</h3><p>选择要同步到已选资料的书签集合。</p></div></div>
+          <div class="panel-body">
+            <div class="radio-grid" data-radio-group="bookmark-source">
+              <button type="button" class="radio-card active" data-source="Default"><span class="radio-dot"></span><span class="rc-title">来自「默认」资料</span><span class="rc-desc" style="display:block" id="bm-src-desc">读取本机「默认」资料的书签。</span></button>
+              <button type="button" class="radio-card" data-source="template"><span class="radio-dot"></span><span class="rc-title">我的装机模板</span><span class="rc-desc" style="display:block">使用 templates 目录中保存的书签集合。</span></button>
+              <button type="button" class="radio-card" data-source="html"><span class="radio-dot"></span><span class="rc-title">导入 HTML 文件</span><span class="rc-desc" style="display:block">使用 Chrome 导出的 bookmarks.html（演示占位）。</span></button>
+            </div>
+            <div class="bookmark-tree" id="bookmark-tree" aria-label="书签文件夹结构">
+              <div class="tree-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2.5h8A1.5 1.5 0 0 1 21 8v10.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><b>书签栏</b><span class="tree-count" id="bm-bar-count">— 条</span></div>
+              <div id="bm-bar-children"></div>
+              <div class="tree-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2.5h8A1.5 1.5 0 0 1 21 8v10.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><b>其他书签</b><span class="tree-count" id="bm-other-count">— 条</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>同步方式</h3><p>决定来源书签如何写入已选资料。</p></div></div>
+          <div class="panel-body">
+            <div class="segmented" data-segment-group="bookmark-mode" style="display:inline-flex">
+              <button type="button" class="active">合并（推荐）</button>
+              <button type="button">追加到文件夹</button>
+              <button type="button">完全覆盖</button>
+            </div>
+            <div class="switch-rows" style="margin-top:8px">
+              <div class="switch-row">
+                <div class="sr-text"><div class="sr-title">自动去重</div><div class="sr-desc">网址与标题相同的书签只保留一份。</div></div>
+                <label class="switch"><input type="checkbox" checked data-switch-toast="自动去重"><span class="track"></span></label>
+              </div>
+            </div>
+            <div class="diff-grid">
+              <div class="diff-cell diff-add"><div class="diff-num" id="diff-add">+0</div><div class="diff-label">将新增</div></div>
+              <div class="diff-cell diff-del"><div class="diff-num" id="diff-del">−0</div><div class="diff-label">将删除</div></div>
+              <div class="diff-cell diff-skip"><div class="diff-num" id="diff-skip">0</div><div class="diff-label">重复跳过</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. 外观与隐私 -->
+      <div class="batch-page hidden" data-batch-page="appearance">
+        <div class="panel">
+          <div class="panel-head"><div><h3>外观</h3><p>统一已选资料的主题与显示比例。</p></div></div>
+          <div class="panel-body form-grid">
+            <label class="field">主题模式
+              <select class="text-input" id="sel-theme"><option selected>跟随系统</option><option>浅色</option><option>深色</option></select>
+            </label>
+            <label class="field">字体大小
+              <select class="text-input" id="sel-font"><option>小</option><option selected>中（推荐）</option><option>大</option><option>超大</option></select>
+            </label>
+            <label class="field">页面缩放
+              <select class="text-input" id="sel-zoom"><option>80%</option><option>90%</option><option selected>100%</option><option>110%</option><option>125%</option></select>
+            </label>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>搜索与下载</h3><p>统一默认搜索引擎与下载目录。</p></div></div>
+          <div class="panel-body">
+            <div class="form-grid cols-2">
+              <label class="field">默认搜索引擎
+                <select class="text-input" id="sel-engine"><option selected>Google</option><option>Bing</option><option>百度</option><option>DuckDuckGo</option></select>
+              </label>
+              <label class="field">下载位置
+                <input class="text-input" id="in-download-dir" type="text" value="D:\Downloads">
+              </label>
+            </div>
+            <div class="switch-rows" style="margin-top:8px">
+              <div class="switch-row">
+                <div class="sr-text"><div class="sr-title">下载前询问保存位置</div><div class="sr-desc">每次下载时弹出保存位置选择。</div></div>
+                <label class="switch"><input type="checkbox" data-switch-toast="下载前询问保存位置"><span class="track"></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>隐私与安全</h3><p>统一已选资料的隐私选项，应用前会在预览中列明。</p></div></div>
+          <div class="panel-body switch-rows">
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">发送「不跟踪」请求</div><div class="sr-desc">随浏览流量发送 Do Not Track 请求。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="不跟踪请求"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">阻止第三方 Cookie</div><div class="sr-desc">阻止跨站跟踪 Cookie 写入。</div></div>
+              <label class="switch"><input type="checkbox" checked data-switch-toast="阻止第三方 Cookie"><span class="track"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="sr-text"><div class="sr-title">关闭时清除浏览数据</div><div class="sr-desc">关闭窗口时清除历史记录与缓存。</div></div>
+              <label class="switch"><input type="checkbox" data-switch-toast="关闭时清除数据"><span class="track"></span></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. 导入 / 导出 -->
+      <div class="batch-page hidden" data-batch-page="io">
+        <div class="panel">
+          <div class="panel-head"><div><h3>配置迁移与备份</h3><p>把整套批量设置导出为配置文件，换电脑或重装系统后一键恢复。</p></div></div>
+          <div class="panel-body">
+            <p style="color:var(--muted);font-size:14.5px;line-height:1.75">
+              配置文件包含：资料命名规则、起始页网址、扩展清单、书签集合、外观与隐私选项。
+              导入时可先预览差异，再选择应用范围；备份全部资料则会打包已选资料的完整目录。
+            </p>
+            <div class="io-actions">
+              <button type="button" class="btn btn-primary" id="btn-export-config">导出配置文件</button>
+              <button type="button" class="btn btn-outline" id="btn-import-config">导入配置文件</button>
+              <button type="button" class="btn btn-outline" id="btn-backup-all">立即备份全部资料</button>
+            </div>
+            <p class="io-note">
+              包含：起始页、扩展清单、书签、外观与隐私设置。<br>
+              不包含：密码、登录状态、Cookie 与浏览历史 —— 这些内容不会写入配置文件。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 9. 操作记录 -->
+      <div class="batch-page hidden" data-batch-page="history">
+        <div class="panel">
+          <div class="panel-head"><div><h3>批量操作记录</h3><p>每次应用都会生成备份，可按记录一键回滚。</p></div></div>
+          <div class="panel-body table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>操作</th><th>范围</th><th class="hide-mobile">备份大小</th><th>结果</th><th></th></tr></thead>
+              <tbody id="history-body">
+                <tr><td>今天 09:02</td><td>同步扩展程序（5 个）</td><td>10Muse1–7</td><td class="hide-mobile">184 MB</td><td><span class="result-tag result-ok">成功</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到今天 09:02 操作前的备份">回滚</button></td></tr>
+                <tr><td>昨天 21:47</td><td>统一起始页（3 个网址）</td><td>10Muse1–7</td><td class="hide-mobile">162 MB</td><td><span class="result-tag result-ok">成功</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到昨天 21:47 操作前的备份">回滚</button></td></tr>
+                <tr><td>12月16日 15:20</td><td>合并书签（+128，跳过重复 17）</td><td>全部 8 个</td><td class="hide-mobile">231 MB</td><td><span class="result-tag result-warn">部分完成</span></td><td><button type="button" class="link-btn" data-toast="演示：将回滚到 12月16日 15:20 操作前的备份">回滚</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 右侧变更预览 -->
+    <aside class="preview-col">
+      <div class="preview-card">
+        <h3>变更预览</h3>
+        <div class="impact-card">
+          <div class="impact-num"><span data-selected-count>7</span> 个资料</div>
+          <div class="impact-names" id="preview-names"></div>
+        </div>
+        <ol class="change-list">
+          <li><span class="change-num">1</span><div><b>起始页</b> <span>— 统一为 3 个网址（google.com、github.com、mail.google.com）</span></div></li>
+          <li><span class="change-num">2</span><div><b>扩展程序</b> <span>— 安装 4 个、启用 1 个，同步扩展设置</span></div></li>
+          <li><span class="change-num">3</span><div><b>书签</b> <span>— 合并 +128 条，跳过重复 17 条</span></div></li>
+          <li><span class="change-num">4</span><div><b>外观</b> <span>— 主题跟随系统，显示书签栏</span></div></li>
+        </ol>
+        <div class="warn-card">
+          应用前将自动备份所选资料；正在运行的资料会先提示关闭，确认后再写入。
+        </div>
+        <div class="switch-row" style="border:0;padding-bottom:2px">
+          <div class="sr-text"><div class="sr-title">应用前自动备份</div></div>
+          <label class="switch"><input type="checkbox" checked data-switch-toast="应用前自动备份"><span class="track"></span></label>
+        </div>
+        <div class="preview-actions">
+          <button type="button" class="btn btn-outline" id="btn-diff-detail">查看详细差异</button>
+          <button type="button" class="btn btn-primary" id="btn-apply">应用到已选资料</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- 应用进度模态框 -->
+<div class="modal-backdrop" id="apply-modal" role="dialog" aria-modal="true" aria-labelledby="apply-title">
+  <div class="modal">
+    <h3 id="apply-title">正在应用到 7 个资料</h3>
+    <p class="modal-desc">这是 UI 演示进度，不会修改真实 Chrome 的任何资料。</p>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="progress-pct" id="progress-pct">0%</div>
+    <ul class="apply-steps" id="apply-steps">
+      <li><span class="step-state"></span>备份所选资料</li>
+      <li><span class="step-state"></span>写入起始页</li>
+      <li><span class="step-state"></span>同步扩展程序</li>
+      <li><span class="step-state"></span>合并书签并去重</li>
+      <li><span class="step-state"></span>校验并生成报告</li>
+    </ul>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="btn-apply-done" disabled>完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 修改头像弹窗 -->
+<div class="modal-backdrop" id="avatar-modal" role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title">
+  <div class="modal avatar-modal">
+    <div class="avatar-modal-head">
+      <h3 id="avatar-modal-title">修改头像</h3>
+      <button type="button" class="icon-btn avatar-modal-close" id="btn-avatar-close" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+    <div class="avatar-preview">
+      <span class="avatar-preview-wrap">
+        <span class="avatar-preview-img" id="avatar-preview-img"></span>
+        <span class="status-dot" id="avatar-preview-dot"></span>
+      </span>
+      <div>
+        <div class="avatar-preview-name" id="avatar-preview-name"></div>
+        <div class="avatar-preview-state" id="avatar-preview-state"></div>
+      </div>
+    </div>
+    <div class="avatar-scroll">
+      <div class="avatar-grid" id="avatar-grid" role="listbox" aria-label="Chrome 内置头像"></div>
+      <div class="avatar-section-label" id="avatar-section-label">数字头像</div>
+      <div class="avatar-digital-row" id="avatar-digital-row" role="listbox" aria-label="数字头像"></div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="btn-avatar-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="btn-avatar-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="confirm-modal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3 id="confirm-title">确认操作</h3>
+    <p class="modal-desc" id="confirm-msg"></p>
+    <input class="text-input hidden" id="confirm-input" type="text" placeholder="">
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="confirm-no">取消</button>
+      <button type="button" class="btn btn-danger-outline hidden" id="confirm-kill">强制结束 Chrome</button>
+      <button type="button" class="btn btn-primary" id="confirm-yes">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file-import-config" accept=".json" class="hidden">
+<input type="file" id="file-bookmarks-html" accept=".html,.htm" class="hidden">
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 头像（内联 SVG 几何插画） ---------- */
+  var AVATARS = {
+    person:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#d3e3fd"/><circle cx="60" cy="50" r="17" fill="none" stroke="#1a56c4" stroke-width="6"/><path d="M28 96c6-16 18-24 32-24s26 8 32 24" fill="none" stroke="#1a56c4" stroke-width="6" stroke-linecap="round"/></svg>',
+    cat:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#dfe6f5"/><path d="M0 94 Q60 76 120 94 V120 H0Z" fill="#2ec4b6"/><path d="M38 22 52 44 32 44Z" fill="#3c4043"/><path d="M82 22 68 44 88 44Z" fill="#3c4043"/><path d="M41 29 48 42 37 42Z" fill="#f2a7c3"/><path d="M79 29 72 42 83 42Z" fill="#f2a7c3"/><ellipse cx="60" cy="60" rx="25" ry="23" fill="#e8dcc8"/><path d="M42 48 Q60 36 78 48 Q74 62 60 62 Q46 62 42 48Z" fill="#4a4038"/><ellipse cx="60" cy="70" rx="11" ry="8" fill="#f7efe0"/><circle cx="50" cy="57" r="3.6" fill="#7fd4c1"/><circle cx="70" cy="57" r="3.6" fill="#7fd4c1"/><path d="M57 68h6l-3 4Z" fill="#d93025"/><path d="M30 66l14 3M32 76l13-2M90 66l-14 3M88 76l-13-2" stroke="#9aa0a6" stroke-width="2" stroke-linecap="round"/></svg>',
+    butterfly:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#2f6bff"/><ellipse cx="40" cy="46" rx="23" ry="15" fill="#ff8a75" transform="rotate(-32 40 46)"/><ellipse cx="80" cy="46" rx="23" ry="15" fill="#ff6f61" transform="rotate(32 80 46)"/><ellipse cx="43" cy="76" rx="18" ry="12" fill="#ff9d8a" transform="rotate(28 43 76)"/><ellipse cx="77" cy="76" rx="18" ry="12" fill="#e85d4f" transform="rotate(-28 77 76)"/><rect x="56.5" y="42" width="7" height="42" rx="3.5" fill="#1a3a8f"/><path d="M58 44 Q48 30 40 28M62 44 Q72 30 80 28" stroke="#1a3a8f" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="40" cy="28" r="3" fill="#ffd9d2"/><circle cx="80" cy="28" r="3" fill="#ffd9d2"/></svg>',
+    penguin:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#f6b8a6"/><path d="M0 88 Q60 74 120 88 V120 H0Z" fill="#c9ced6"/><ellipse cx="62" cy="66" rx="23" ry="32" fill="#2b2f36"/><ellipse cx="62" cy="74" rx="14" ry="23" fill="#f5f7fa"/><circle cx="55" cy="46" r="3.2" fill="#fff"/><path d="M64 50l11 4-11 4Z" fill="#f9ab00"/><path d="M40 62 Q30 78 38 92 L48 84Z" fill="#3c4043"/><path d="M52 102h9l-4 6Z M66 102h9l-4 6Z" fill="#f9ab00"/></svg>',
+    fox:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#f9d5d3"/><path d="M0 96 Q60 80 120 96 V120 H0Z" fill="#f3b8b5"/><path d="M36 34 52 52 34 58Z" fill="#d35400"/><path d="M84 34 68 52 86 58Z" fill="#d35400"/><path d="M34 52 Q60 38 86 52 L74 88 Q60 98 46 88Z" fill="#e67e22"/><path d="M46 72 Q60 84 74 72 L66 92 Q60 97 54 92Z" fill="#fdf2e9"/><circle cx="50" cy="62" r="3.4" fill="#202124"/><circle cx="70" cy="62" r="3.4" fill="#202124"/><path d="M56 80h8l-4 5Z" fill="#202124"/></svg>',
+    bowl:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#0fb5a3"/><ellipse cx="60" cy="62" rx="36" ry="30" fill="#e8f6f3"/><ellipse cx="60" cy="58" rx="30" ry="23" fill="#fdf6ec"/><path d="M44 30l7 26M58 28l4 28" stroke="#14532d" stroke-width="6" stroke-linecap="round"/><circle cx="74" cy="56" r="9" fill="#fff"/><circle cx="74" cy="56" r="4.5" fill="#f9ab00"/><circle cx="48" cy="66" r="5" fill="#f6b8a6"/><path d="M34 78 Q60 96 86 78 L80 92 Q60 102 40 92Z" fill="#0a8a7a"/></svg>',
+    unicorn:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#eef0f2"/><path d="M14 96 A52 52 0 0 1 106 96 L92 96 A38 38 0 0 0 28 96Z" fill="#34a853"/><path d="M28 96 A38 38 0 0 1 92 96 L80 96 A26 26 0 0 0 40 96Z" fill="#7b9fe8"/><path d="M40 96 A26 26 0 0 1 80 96 L70 96 A16 16 0 0 0 50 96Z" fill="#f2a7c3"/><path d="M38 92 Q44 66 66 60 L84 48 L88 58 L74 68 Q84 78 80 92 L70 92 L68 80 L52 80 L50 92Z" fill="#fff"/><path d="M84 48 96 34 92 52Z" fill="#f9ab00"/><circle cx="80" cy="56" r="2.8" fill="#202124"/><path d="M64 60 Q54 52 52 42 Q64 46 68 56Z" fill="#c58af9"/></svg>',
+    dog:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#fdebd0"/><path d="M0 100 Q60 86 120 100 V120 H0Z" fill="#f6c177"/><ellipse cx="33" cy="60" rx="13" ry="27" fill="#8d5a2b" transform="rotate(12 33 60)"/><ellipse cx="87" cy="60" rx="13" ry="27" fill="#8d5a2b" transform="rotate(-12 87 60)"/><ellipse cx="60" cy="62" rx="27" ry="26" fill="#f3d9ae"/><ellipse cx="73" cy="56" rx="10" ry="12" fill="#d9a05f"/><circle cx="49" cy="57" r="3.6" fill="#202124"/><circle cx="72" cy="57" r="3.6" fill="#202124"/><ellipse cx="60" cy="75" rx="14" ry="10" fill="#fff4e0"/><ellipse cx="60" cy="70" rx="6.5" ry="4.8" fill="#33302b"/><path d="M60 75v4M60 79q-4 4-9 2M60 79q4 4 9 2" stroke="#8d5a2b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M54 84h12l-2 9a4 4 0 0 1-8 0Z" fill="#f28ba8"/></svg>',
+    owl:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#cfe8dd"/><path d="M6 104 Q60 92 114 104 L114 112 Q60 100 6 112Z" fill="#8d5a2b"/><path d="M38 34 46 18 54 32Z" fill="#574b9e"/><path d="M82 34 74 18 66 32Z" fill="#574b9e"/><ellipse cx="60" cy="64" rx="29" ry="35" fill="#6a5acd"/><ellipse cx="34" cy="68" rx="9" ry="20" fill="#574b9e" transform="rotate(14 34 68)"/><ellipse cx="86" cy="68" rx="9" ry="20" fill="#574b9e" transform="rotate(-14 86 68)"/><ellipse cx="60" cy="78" rx="17" ry="20" fill="#dcd6ff"/><circle cx="48" cy="52" r="11.5" fill="#fff"/><circle cx="72" cy="52" r="11.5" fill="#fff"/><circle cx="48" cy="53" r="5" fill="#202124"/><circle cx="72" cy="53" r="5" fill="#202124"/><circle cx="50" cy="51" r="1.7" fill="#fff"/><circle cx="74" cy="51" r="1.7" fill="#fff"/><path d="M54 63h12l-6 8Z" fill="#f9ab00"/><path d="M50 84q5 4 10 0M50 92q5 4 10 0M60 84q5 4 10 0M60 92q5 4 10 0" stroke="#a99ae0" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>',
+    panda:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#d8f3dc"/><path d="M14 120V18M106 120V14" stroke="#57a773" stroke-width="7" stroke-linecap="round"/><path d="M14 44h-8M14 76h-8M106 40h8M106 72h8" stroke="#3e7d52" stroke-width="4" stroke-linecap="round"/><ellipse cx="20" cy="30" rx="12" ry="5" fill="#57a773" transform="rotate(-28 20 30)"/><ellipse cx="100" cy="26" rx="12" ry="5" fill="#57a773" transform="rotate(28 100 26)"/><circle cx="35" cy="37" r="14" fill="#2b2f36"/><circle cx="85" cy="37" r="14" fill="#2b2f36"/><ellipse cx="60" cy="65" rx="31" ry="28" fill="#fff"/><ellipse cx="47" cy="60" rx="8" ry="11" fill="#2b2f36" transform="rotate(-18 47 60)"/><ellipse cx="73" cy="60" rx="8" ry="11" fill="#2b2f36" transform="rotate(18 73 60)"/><circle cx="48" cy="59" r="3.2" fill="#fff"/><circle cx="72" cy="59" r="3.2" fill="#fff"/><ellipse cx="60" cy="72" rx="5.5" ry="4" fill="#2b2f36"/><path d="M60 76v3M60 79q-4 4-9 1M60 79q4 4 9 1" stroke="#2b2f36" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="39" cy="74" r="4.5" fill="#f6b8c6" opacity=".75"/><circle cx="81" cy="74" r="4.5" fill="#f6b8c6" opacity=".75"/></svg>',
+    flower:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#fce4ec"/><path d="M60 66v40" stroke="#2e9e5b" stroke-width="6" stroke-linecap="round"/><path d="M60 88Q40 90 34 74Q52 72 60 88Z" fill="#34a853"/><path d="M60 96q20 2 26-14-18-2-26 14Z" fill="#57c785"/><g fill="#f48fb1"><ellipse cx="60" cy="29" rx="11" ry="17"/><ellipse cx="60" cy="29" rx="11" ry="17" transform="rotate(60 60 50)"/><ellipse cx="60" cy="29" rx="11" ry="17" transform="rotate(120 60 50)"/><ellipse cx="60" cy="29" rx="11" ry="17" transform="rotate(180 60 50)"/><ellipse cx="60" cy="29" rx="11" ry="17" transform="rotate(240 60 50)"/><ellipse cx="60" cy="29" rx="11" ry="17" transform="rotate(300 60 50)"/></g><circle cx="60" cy="50" r="13" fill="#f9ab00"/><circle cx="55" cy="46" r="2" fill="#b06000"/><circle cx="65" cy="46" r="2" fill="#b06000"/><circle cx="60" cy="55" r="2" fill="#b06000"/></svg>',
+    rocket:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#20306e"/><circle cx="22" cy="26" r="2.6" fill="#fff"/><circle cx="98" cy="20" r="3.2" fill="#ffd9d2"/><circle cx="90" cy="52" r="2.2" fill="#fff"/><circle cx="16" cy="66" r="2.2" fill="#ffe082"/><circle cx="104" cy="88" r="2.6" fill="#fff"/><path d="M44 66Q26 74 24 94q12-2 20-10Z" fill="#e85d4f"/><path d="M76 66q18 8 20 28-12-2-20-10Z" fill="#e85d4f"/><path d="M60 12q19 21 19 52l-4 12H45l-4-12q0-31 19-52Z" fill="#f5f7fa"/><path d="M60 12q10 11 15 26H45q5-15 15-26Z" fill="#e85d4f"/><circle cx="60" cy="52" r="10" fill="#8ecbff" stroke="#c9ced6" stroke-width="3.5"/><path d="M50 76h20l-3 10H53Z" fill="#9aa0a6"/><path d="M51 88q9 20 9 24 0-4 9-24-4 4-9 4t-9-4Z" fill="#f9ab00"/><path d="M55 90q5 10 5 13 0-3 5-13-2 3-5 3t-5-3Z" fill="#ff7043"/></svg>',
+    rainbow:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#e3f2fd"/><g fill="none" stroke-linecap="round"><path d="M16 92a44 44 0 0 1 88 0" stroke="#e85d4f" stroke-width="9"/><path d="M25 92a35 35 0 0 1 70 0" stroke="#f9ab00" stroke-width="9"/><path d="M34 92a26 26 0 0 1 52 0" stroke="#f7d154" stroke-width="9"/><path d="M43 92a17 17 0 0 1 34 0" stroke="#34a853" stroke-width="9"/><path d="M52 92a8 8 0 0 1 16 0" stroke="#4285f4" stroke-width="9"/></g><g fill="#fff"><ellipse cx="24" cy="94" rx="17" ry="10"/><ellipse cx="36" cy="88" rx="12" ry="9"/><ellipse cx="96" cy="94" rx="17" ry="10"/><ellipse cx="84" cy="88" rx="12" ry="9"/></g></svg>',
+    sun:'<svg viewBox="0 0 120 120"><rect width="120" height="120" fill="#e8f6fd"/><g stroke="#f9ab00" stroke-width="7" stroke-linecap="round"><path d="M60 10v13M60 97v13M10 60h13M97 60h13M25 25l9 9M86 86l9 9M95 25l-9 9M34 86l-9 9"/></g><circle cx="60" cy="60" r="28" fill="#ffca28"/><circle cx="50" cy="56" r="3.4" fill="#7a4a00"/><circle cx="70" cy="56" r="3.4" fill="#7a4a00"/><path d="M50 67q10 9 20 0" stroke="#7a4a00" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="42" cy="65" r="4.5" fill="#ff9d8a" opacity=".8"/><circle cx="78" cy="65" r="4.5" fill="#ff9d8a" opacity=".8"/></svg>'
+  };
+  var THEME_COLORS = ['#1a73e8','#0f9d8f','#e8710a','#d93025','#8430ce','#e52592','#5f6368'];
+
+  /* 数字头像：彩色圆底 + 白色粗体数字，每个序号一个主题色 */
+  var DIGITAL_COLORS = ['#0f9d8f','#1a73e8','#e8710a','#d93025','#e52592','#8430ce','#f9ab00','#00796b'];
+  function digitalColor(num){ return DIGITAL_COLORS[(Math.abs(num) - 1) % DIGITAL_COLORS.length]; }
+  function textAvatarSVG(text, color){
+    var len = String(text).length;
+    var size = len <= 1 ? 56 : (len === 2 ? 46 : 34);
+    return '<svg viewBox="0 0 120 120" role="img" aria-label="头像 ' + text + '">'
+      + '<rect width="120" height="120" fill="' + color + '"/>'
+      + '<text x="60" y="62" text-anchor="middle" dominant-baseline="central" fill="#fff" '
+      + 'font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif" font-size="' + size + '" font-weight="700">'
+      + text + '</text></svg>';
+  }
+  function digitalAvatarSVG(num, color){
+    return textAvatarSVG(num, color || digitalColor(num));
+  }
+  /* Chrome 内置头像库（修改头像弹窗与批量创建轮换共用同一套） */
+  var AVATAR_LIBRARY = [
+    {key:'person', label:'默认人物'}, {key:'cat', label:'猫'},
+    {key:'butterfly', label:'蝴蝶'}, {key:'penguin', label:'企鹅'},
+    {key:'fox', label:'狐狸'}, {key:'unicorn', label:'独角兽'},
+    {key:'bowl', label:'拉面碗'}, {key:'dog', label:'狗'},
+    {key:'owl', label:'猫头鹰'}, {key:'panda', label:'熊猫'},
+    {key:'flower', label:'花'}, {key:'rocket', label:'火箭'},
+    {key:'rainbow', label:'彩虹'}, {key:'sun', label:'太阳'}
+  ];
+  /* 数字头像取名称尾部序号；没有序号（如「默认」）取首字作字母头像 */
+  function profileAvatarText(p){
+    var m = /(\d+)$/.exec(p.name);
+    if(m) return {text:m[1], isDigital:true, num:parseInt(m[1], 10)};
+    return {text:(Array.from(p.name)[0] || '?'), isDigital:false, num:null};
+  }
+  function avatarSVGFor(p){
+    if(p.avatarKind === 'digital' || p.avatarKind === 'letter'){
+      var t = profileAvatarText(p);
+      return textAvatarSVG(t.text, p.avatarColor || (t.isDigital ? digitalColor(t.num) : '#1a73e8'));
+    }
+    if(p.avatarIndex != null && AVATARS_SRV.ok) return chromeAvatarImg(p.avatarIndex);
+    return AVATARS[p.avatar] || AVATARS.person;
+  }
+  function avatarDisplayHTML(p){
+    if(p.avatarKind === 'digital' || p.avatarKind === 'letter') return avatarSVGFor(p);
+    if(p.avatarIndex != null && AVATARS_SRV.ok) return chromeAvatarImg(p.avatarIndex);
+    return AVATARS[p.avatar] || AVATARS.person;
+  }
+  var avatarMode = 'rotate';        /* 批量创建的头像方式 */
+  var tableAvatarStyle = 'animal';  /* 用户资料列表的头像样式 */
+
+  var profiles = [
+    {id:'default', name:'默认',    avatar:'person',    color:'#1a73e8', last:'今天 09:12',    ext:3, bookmarks:128, group:'系统',        running:true,  shortcut:true},
+    {id:'m1', name:'10Muse1', avatar:'cat',       color:'#0f9d8f', last:'今天 08:47',    ext:5, bookmarks:96,  group:'10Muse 系列', running:false, shortcut:true},
+    {id:'m2', name:'10Muse2', avatar:'butterfly', color:'#1a73e8', last:'昨天 22:31',    ext:4, bookmarks:74,  group:'10Muse 系列', running:false, shortcut:true},
+    {id:'m3', name:'10Muse3', avatar:'penguin',   color:'#e8710a', last:'昨天 18:05',    ext:2, bookmarks:41,  group:'10Muse 系列', running:false, shortcut:false},
+    {id:'m4', name:'10Muse4', avatar:'fox',       color:'#d93025', last:'12月16日 20:14', ext:6, bookmarks:112, group:'10Muse 系列', running:false,  shortcut:true},
+    {id:'m5', name:'10Muse5', avatar:'bowl',      color:'#0f9d8f', last:'12月15日 11:26', ext:3, bookmarks:58,  group:'10Muse 系列', running:false, shortcut:false},
+    {id:'m6', name:'10Muse6', avatar:'unicorn',   color:'#8430ce', last:'12月14日 16:40', ext:5, bookmarks:87,  group:'10Muse 系列', running:false, shortcut:true},
+    {id:'m7', name:'10Muse7', avatar:'cat',       color:'#e52592', last:'12月13日 09:26', ext:4, bookmarks:63,  group:'10Muse 系列', running:false, shortcut:true}
+  ];
+  var selected = new Set(['m1','m2','m3','m4','m5','m6','m7']);
+  var batchMode = false;
+
+  /* ---------- 后端 API ---------- */
+  function api(path, body){
+    return fetch(path, body !== undefined
+      ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}
+      : undefined)
+      .then(function(r){ return r.json().then(function(j){
+        if(!r.ok || (j && j.error)) throw new Error(j && j.error ? j.error : ('HTTP ' + r.status));
+        return j;
+      }); });
+  }
+  var AVATAR_SEQ = ['person','cat','butterfly','penguin','fox','bowl','unicorn'];
+  function mapAvatarIcon(icon){
+    var m = /AVATAR_(\d+)/.exec(icon || '');
+    return AVATAR_SEQ[m ? (parseInt(m[1],10) % AVATAR_SEQ.length) : 0];
+  }
+  function mapAvatarIndex(icon){
+    var m = /AVATAR_(\d+)/.exec(icon || '');
+    return m ? parseInt(m[1], 10) : null;
+  }
+  /* Chrome 原生头像（由后端从 resources.pak 提取） */
+  var AVATARS_SRV = {ok:false, indices:[]};
+  function chromeAvatarImg(idx){
+    return '<img src="/api/avatar/' + idx + '.png" alt="Chrome 原生头像" draggable="false">';
+  }
+  function loadAvatars(){
+    return api('/api/avatars').then(function(res){
+      if(res.ok && res.count){
+        AVATARS_SRV.ok = true;
+        AVATARS_SRV.indices = res.indices;
+        renderProfiles(); renderProfileTable();
+      }
+    }).catch(function(){ /* 离线演示模式 */ });
+  }
+  function mapProfiles(st){
+    profiles = st.profiles.map(function(p, i){
+      return {id:p.name, name:p.display_name, avatar:mapAvatarIcon(p.avatar),
+        avatarIndex:mapAvatarIndex(p.avatar),
+        avatarKind:'animal', avatarChosen:false, avatarColor:null,
+        color:THEME_COLORS[i % THEME_COLORS.length], last:p.last || '—',
+        ext:p.ext_count, bookmarks:p.bookmark_count,
+        group:p.name === 'Default' ? '系统' : '未分组',
+        running:p.running, shortcut:true};
+    });
+    var ids = {}; profiles.forEach(function(p){ ids[p.id]=1; });
+    var kept = []; selected.forEach(function(id){ if(ids[id]) kept.push(id); });
+    selected = new Set(kept);
+    renderProfiles(); renderProfileTable(); syncSelection(); refreshOverview();
+  }
+  function loadState(force){
+    return api('/api/state' + (force ? '?force=1' : '')).then(function(st){
+      if(!st || !st.profiles || !st.profiles.length) return;
+      mapProfiles(st);
+      if(st.template_bookmarks != null) $('#stat-bm').textContent = st.template_bookmarks;
+    }).catch(function(e){
+      toast('未连接本地服务（' + e.message + '），当前为演示数据。请运行：python ChromeProfileManager.py --serve');
+    });
+  }
+  function activeRadioCard(group){
+    var g = $('[data-radio-group="' + group + '"]');
+    var a = g && $('.radio-card.active', g);
+    return a || null;
+  }
+  function activeRadioTitle(group){
+    var a = activeRadioCard(group);
+    return a ? $('.rc-title', a).textContent.trim() : '';
+  }
+  function activeSeg(group){
+    var g = $('[data-segment-group="' + group + '"]');
+    var a = g && $('button.active', g);
+    return a ? a.textContent.trim() : '';
+  }
+
+  /* ---------- 自定义确认/输入弹窗（应用窗口内原生 confirm/prompt 不可用） ---------- */
+  var confirmResolve = null;
+  function uiConfirm(msg, opts){
+    opts = opts || {};
+    $('#confirm-msg').textContent = msg;
+    var input = $('#confirm-input');
+    if(opts.input){
+      input.classList.remove('hidden');
+      input.value = opts.value || '';
+      input.placeholder = opts.placeholder || '';
+    } else {
+      input.classList.add('hidden');
+    }
+    $('#confirm-yes').textContent = opts.yes || '确定';
+    $('#confirm-kill').classList.toggle('hidden', !opts.kill);
+    if(opts.kill) $('#confirm-kill').textContent = opts.kill;
+    $('#confirm-modal').classList.add('open');
+    setTimeout(function(){ (opts.input ? input : $('#confirm-yes')).focus(); }, 60);
+    return new Promise(function(res){ confirmResolve = res; });
+  }
+  function settleConfirm(val){
+    /* val: true = 确定；'kill' = 强制结束 Chrome；false = 取消 */
+    if(!confirmResolve) return;
+    var r = confirmResolve;
+    confirmResolve = null;
+    $('#confirm-modal').classList.remove('open');
+    if(val === 'kill'){ r('kill'); return; }
+    var input = $('#confirm-input');
+    r(val && input.classList.contains('hidden') ? true : (val ? input.value.trim() : false));
+  }
+  $('#confirm-yes').addEventListener('click', function(){ settleConfirm(true); });
+  $('#confirm-no').addEventListener('click', function(){ settleConfirm(false); });
+  $('#confirm-kill').addEventListener('click', function(){ settleConfirm('kill'); });
+  $('#confirm-modal').addEventListener('click', function(e){ if(e.target === this) settleConfirm(false); });
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape' && confirmResolve) settleConfirm(false);
+    if(e.key === 'Enter' && confirmResolve && document.activeElement === $('#confirm-input')) settleConfirm(true);
+  });
+
+  /* ---------- Chrome 运行检查 ---------- */
+  function guardChromeClosed(force){
+    return api('/api/state?force=1').then(function(st){
+      if(!force){
+        var msg = st.windows > 0
+          ? 'Chrome 正在运行：直接写入的修改会在 Chrome 退出时被它自己的配置覆盖，删除的资料也可能被恢复。\n建议先关闭 Chrome，或强制继续（新创建的资料需重启 Chrome 才显示）。'
+          : (st.background_process
+            ? '检测到 Chrome 后台进程（当前无窗口），直接修改可能被其覆盖。可先在任务管理器结束所有 chrome.exe，或强制继续。'
+            : null);
+        if(msg){
+          var e = new Error(msg);
+          e.needsForce = true;
+          throw e;
+        }
+      }
+      return st;
+    });
+  }
+  /* 带运行检查与强制继续的 API 调用：fn(force) 返回 Promise */
+  function guardedApi(fn){
+    return guardChromeClosed(false)
+      .then(function(){ return fn(false); })
+      .catch(function(e){
+        if(!e.needsForce) throw e;
+        return uiConfirm(e.message + '\n\n仍要继续吗？', {yes: '强制继续', kill: '强制结束 Chrome'})
+          .then(function(choice){
+            if(choice === 'cancel' || choice === false) throw new Error('已取消');
+            if(choice === 'kill'){
+              return api('/api/chrome/kill', {}).then(function(res){
+                toast('已结束所有 Chrome 进程，请重新执行操作');
+                throw new Error('已结束 Chrome，请重新点击执行');
+              });
+            }
+            return fn(true);
+          });
+      });
+  }
+  function killChromeAndRefresh(){
+    return api('/api/chrome/kill', {}).then(function(res){
+      toast('已结束所有 Chrome 进程');
+      return loadState(true);
+    });
+  }
+
+  function $(s, el){ return (el||document).querySelector(s); }
+  function $$(s, el){ return Array.prototype.slice.call((el||document).querySelectorAll(s)); }
+  function profileById(id){ return profiles.filter(function(p){return p.id===id;})[0]; }
+  function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+
+  /* ---------- Toast ---------- */
+  var toastEl = $('#toast'), toastTimer = null;
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 2600);
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target.closest('[data-toast]');
+    if(t) toast(t.getAttribute('data-toast'));
+  });
+  document.addEventListener('change', function(e){
+    var s = e.target.closest('[data-switch-toast]');
+    if(s) toast('演示：已' + (s.checked ? '开启' : '关闭') + '「' + s.getAttribute('data-switch-toast') + '」');
+  });
+
+  /* ---------- 页面一：资料卡片 ---------- */
+  var grid = $('#profile-grid');
+  var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>';
+
+  function renderProfiles(){
+    if(typeof cardMenu !== 'undefined' && cardMenu) closeMenus();
+    var html = profiles.map(function(p){
+      return '<article class="profile-card' + (selected.has(p.id) ? ' selected' : '') + '" data-profile-id="' + p.id + '" data-name="' + esc(p.name) + '" tabindex="0" role="button" aria-label="资料 ' + esc(p.name) + '">'
+        + '<span class="check p-check' + (selected.has(p.id) ? ' on' : '') + '">' + checkSvg + '</span>'
+        + '<div class="p-name">' + esc(p.name) + '</div>'
+        + '<button type="button" class="p-menu-btn" data-menu-btn="' + p.id + '" aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(p.name) + ' 的更多操作">⋮</button>'
+        + '<div class="avatar-wrap"><span class="avatar">' + avatarDisplayHTML(p) + '</span>'
+        + '<span class="status-dot' + (p.running ? ' running' : '') + '" title="' + (p.running ? '已打开' : '未打开') + '"></span></div>'
+        + '<div class="p-meta"><div class="p-last">上次使用：' + p.last + '</div>'
+        + '<div class="p-tags"><span class="tag">' + p.ext + ' 个扩展</span><span class="tag">' + p.bookmarks + ' 条书签</span></div></div>'
+        + '</article>';
+    }).join('');
+    html += '<article class="profile-card add-card" id="add-card" tabindex="0" role="button" aria-label="添加资料">'
+      + '<div class="p-name">添加</div>'
+      + '<div class="add-circle">＋</div>'
+      + '<div class="p-meta"><div class="p-last">单个添加，或进入批量创建</div></div>'
+      + '</article>';
+    html += '<div class="no-result hidden" id="no-result">没有找到匹配的资料，换个关键词试试。</div>';
+    grid.innerHTML = html;
+    applySearch();
+  }
+
+  /* 窗口打开状态：绿点=已打开，灰点=未打开；原地更新 DOM 以保留颜色过渡 */
+  function refreshRunningUI(p){
+    var card = grid.querySelector('[data-profile-id="' + p.id + '"]');
+    if(card){
+      var dot = $('.status-dot', card);
+      if(dot){ dot.classList.toggle('running', p.running); dot.title = p.running ? '已打开' : '未打开'; }
+      var last = $('.p-last', card);
+      if(last) last.textContent = '上次使用：' + p.last;
+    }
+    var openBtn = document.querySelector('[data-open-profile="' + p.id + '"]');
+    var row = openBtn ? openBtn.closest('tr') : null;
+    if(row){
+      var tdot = $('.status-dot', row);
+      if(tdot){ tdot.classList.toggle('running', p.running); tdot.title = p.running ? '已打开' : '未打开'; }
+      var sub = $('.cell-sub', row);
+      if(sub) sub.textContent = '上次使用：' + p.last;
+    }
+  }
+  function openProfile(p){
+    if(!p) return;
+    if(p.running){ toast('「' + p.name + '」已打开，切换到该窗口'); return; }
+    api('/api/profiles/open', {profile: p.id})
+      .then(function(){
+        p.running = true;
+        p.last = '刚刚';
+        refreshRunningUI(p);
+        toast('已打开「' + p.name + '」资料窗口');
+        /* Chrome 启动需要时间，延迟后强制刷新状态（绕过服务端缓存） */
+        setTimeout(function(){ loadState(true); }, 2500);
+        setTimeout(function(){ loadState(true); }, 6000);
+      })
+      .catch(function(e){ toast('打开失败：' + e.message); });
+  }
+  function closeProfile(p){
+    if(!p) return;
+    api('/api/profiles/close', {profile: p.id})
+      .then(function(){
+        p.running = false;
+        refreshRunningUI(p);
+        toast('已关闭「' + p.name + '」的所有 Chrome 窗口');
+        setTimeout(function(){ loadState(true); }, 1500);
+      })
+      .catch(function(e){ toast('关闭失败：' + e.message); });
+  }
+
+  function applySearch(){
+    var q = $('#profile-search').value.trim().toLowerCase();
+    var visible = 0;
+    $$('.profile-card[data-profile-id]', grid).forEach(function(card){
+      var show = !q || card.getAttribute('data-name').toLowerCase().indexOf(q) !== -1;
+      card.classList.toggle('hidden', !show);
+      if(show) visible++;
+    });
+    var add = $('#add-card');
+    if(add) add.classList.toggle('hidden', !!q);
+    var nr = $('#no-result');
+    if(nr) nr.classList.toggle('hidden', visible !== 0);
+  }
+  $('#profile-search').addEventListener('input', applySearch);
+
+  /* 卡片 ⋮ 菜单：单个共享菜单挂在 body 上，fixed 定位，始终浮在所有卡片之上 */
+  var cardMenu = document.createElement('div');
+  cardMenu.className = 'card-menu';
+  cardMenu.setAttribute('role', 'menu');
+  cardMenu.innerHTML =
+      '<button type="button" role="menuitem" class="menu-toggle-open" data-menu-action="open">打开此资料</button>'
+    + '<button type="button" role="menuitem" data-menu-action="edit">编辑资料…</button>'
+    + '<button type="button" role="menuitem" data-menu-action="avatar">修改头像…</button>'
+    + '<button type="button" role="menuitem" data-menu-action="copy">复制资料</button>'
+    + '<button type="button" role="menuitem" data-menu-action="shortcut">创建桌面快捷方式</button>'
+    + '<button type="button" role="menuitem" data-menu-action="batch">加入批量选择</button>'
+    + '<hr>'
+    + '<button type="button" role="menuitem" class="danger" data-menu-action="delete">删除资料…</button>';
+  document.body.appendChild(cardMenu);
+  var menuProfileId = null, menuAnchorBtn = null;
+
+  function closeMenus(){
+    cardMenu.classList.remove('open', 'drop-up');
+    if(menuAnchorBtn) menuAnchorBtn.setAttribute('aria-expanded', 'false');
+    menuProfileId = null; menuAnchorBtn = null;
+  }
+  function openCardMenu(btn, profileId){
+    menuProfileId = profileId; menuAnchorBtn = btn;
+    var mp = profileById(profileId);
+    var toggleBtn = $('.menu-toggle-open', cardMenu);
+    if(toggleBtn && mp){
+      toggleBtn.textContent = mp.running ? '关闭此资料窗口' : '打开此资料';
+      toggleBtn.setAttribute('data-menu-action', mp.running ? 'close' : 'open');
+    }
+    btn.setAttribute('aria-expanded', 'true');
+    cardMenu.classList.remove('drop-up');
+    cardMenu.classList.add('open');
+    /* 先显示再量尺寸，然后定位：右缘对齐按钮右缘，紧贴按钮下方 6px */
+    var r = btn.getBoundingClientRect();
+    var mw = cardMenu.offsetWidth, mh = cardMenu.offsetHeight;
+    var margin = 8, gap = 6;
+    var left = Math.min(Math.max(r.right - mw, margin), Math.max(margin, window.innerWidth - mw - margin));
+    var top = r.bottom + gap;
+    if(top + mh > window.innerHeight - margin && r.top - gap - mh >= margin){
+      top = r.top - gap - mh;
+      cardMenu.classList.add('drop-up');
+    }
+    top = Math.min(Math.max(top, margin), Math.max(margin, window.innerHeight - mh - margin));
+    cardMenu.style.left = left + 'px';
+    cardMenu.style.top = top + 'px';
+  }
+  cardMenu.addEventListener('click', function(e){
+    var actionBtn = e.target.closest('[data-menu-action]');
+    if(!actionBtn) return;
+    e.stopPropagation();
+    var p = profileById(menuProfileId);
+    var action = actionBtn.getAttribute('data-menu-action');
+    closeMenus();
+    if(!p) return;
+    var fail = function(op){ return function(e){ toast(op + '失败：' + e.message); }; };
+    if(action === 'open') openProfile(p);
+    else if(action === 'close') closeProfile(p);
+    else if(action === 'edit'){ goBatch('profiles'); toast('正在编辑「' + p.name + '」，可在资料列表中改名与换主题色'); }
+    else if(action === 'avatar') openAvatarModal(p);
+    else if(action === 'copy'){
+      guardedApi(function(f){
+        return api('/api/profiles/copy', {profile: p.id, display: p.name + ' 副本', force: f})
+          .then(function(res){ toast('已复制为「' + res.display + '」（' + res.new + '），重启 Chrome 后生效'); return loadState(true); });
+      }).catch(fail('复制'));
+    }
+    else if(action === 'shortcut'){
+      api('/api/profiles/shortcut', {profile: p.id, display: p.name})
+        .then(function(res){ toast('已在桌面创建快捷方式：' + res.shortcut); })
+        .catch(fail('创建快捷方式'));
+    }
+    else if(action === 'batch'){ selected.add(p.id); setBatchMode(true); syncSelection(); toast('已将「' + p.name + '」加入批量选择'); }
+    else if(action === 'delete'){
+      uiConfirm('确定删除「' + p.name + '」？\n该资料的浏览数据与配置文件将一并删除，且不可恢复。', {yes: '删除'})
+        .then(function(ok){
+          if(!ok) return;
+          guardedApi(function(f){
+            return api('/api/profiles/delete', {profile: p.id, force: f})
+              .then(function(res){ toast('已删除「' + p.name + '」' + (res.dir_removed ? '（目录已清除）' : '（注册已删除）')); return loadState(true); });
+          }).catch(fail('删除'));
+        });
+    }
+  });
+  /* 滚动 / 缩放时关闭菜单，避免 fixed 菜单与按钮错位悬空；
+     capture 阶段监听，连卡片区内部滚动也一并捕获 */
+  window.addEventListener('scroll', function(){ if(cardMenu.classList.contains('open')) closeMenus(); }, {passive:true, capture:true});
+  window.addEventListener('resize', function(){ if(cardMenu.classList.contains('open')) closeMenus(); });
+
+  grid.addEventListener('click', function(e){
+    var menuBtn = e.target.closest('[data-menu-btn]');
+    if(menuBtn){
+      e.stopPropagation();
+      var id = menuBtn.getAttribute('data-menu-btn');
+      var wasOpen = cardMenu.classList.contains('open') && menuProfileId === id;
+      closeMenus();
+      if(!wasOpen) openCardMenu(menuBtn, id);
+      return;
+    }
+    if(e.target.closest('#add-card')){ goBatch('create'); return; }
+    var cardEl = e.target.closest('[data-profile-id]');
+    if(cardEl){
+      var id = cardEl.getAttribute('data-profile-id');
+      if(batchMode){
+        if(selected.has(id)) selected.delete(id); else selected.add(id);
+        syncSelection();
+      } else {
+        openProfile(profileById(id));
+      }
+    }
+  });
+  grid.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    var cardEl = e.target.closest('.profile-card');
+    if(cardEl && e.target === cardEl){ e.preventDefault(); cardEl.click(); }
+  });
+  document.addEventListener('click', function(e){
+    if(!e.target.closest('.card-menu')) closeMenus();
+  });
+
+  /* 网格 / 列表切换 */
+  $('#view-grid').addEventListener('click', function(){
+    grid.classList.remove('list-view');
+    $('#profile-scroll').scrollTop = 0;
+    this.classList.add('active'); $('#view-list').classList.remove('active');
+    toast('已切换为网格视图');
+  });
+  $('#view-list').addEventListener('click', function(){
+    grid.classList.add('list-view');
+    $('#profile-scroll').scrollTop = 0;
+    this.classList.add('active'); $('#view-grid').classList.remove('active');
+    toast('已切换为列表视图');
+  });
+
+  /* 批量模式 */
+  function setBatchMode(on){
+    batchMode = on;
+    document.body.classList.toggle('batch-mode', on);
+    $('#batch-bar').classList.toggle('hidden', !on);
+    $('#btn-batch-mode').textContent = on ? '退出批量' : '批量设置';
+  }
+  $('#btn-batch-mode').addEventListener('click', function(){
+    setBatchMode(!batchMode);
+    toast(batchMode ? '批量模式：点击卡片勾选要统一设置的资料' : '已退出批量模式');
+  });
+  $('#btn-batch-cancel').addEventListener('click', function(){ setBatchMode(false); });
+  $('#btn-enter-batch').addEventListener('click', function(){
+    if(selected.size === 0){ toast('请先至少勾选一个资料'); return; }
+    goBatch('overview');
+  });
+  $('#btn-batch-create').addEventListener('click', function(){ goBatch('create'); });
+  $('#show-on-startup').addEventListener('change', function(){
+    var v = this.checked;
+    api('/api/settings/show-on-startup', {value: v})
+      .then(function(){ toast(v ? '已开启：Chrome 启动时显示资料选择页' : '已关闭：Chrome 启动时直接打开上次资料'); })
+      .catch(function(e){ toast('设置失败：' + e.message); });
+  });
+
+  /* ---------- 选择状态同步 ---------- */
+  function syncSelection(){
+    $$('[data-selected-count]').forEach(function(el){ el.textContent = selected.size; });
+    $$('.profile-card[data-profile-id]', grid).forEach(function(card){
+      var on = selected.has(card.getAttribute('data-profile-id'));
+      card.classList.toggle('selected', on);
+      var chk = $('.p-check', card);
+      if(chk) chk.classList.toggle('on', on);
+    });
+    $$('#profile-table-body [data-row-check]').forEach(function(btn){
+      var on = selected.has(btn.getAttribute('data-row-check'));
+      $('.check', btn).classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var chips = $('#scope-chips');
+    var chosen = profiles.filter(function(p){ return selected.has(p.id); });
+    chips.innerHTML = chosen.map(function(p){
+      return '<span class="scope-chip"><span class="dot" style="background:' + p.color + '"></span>' + esc(p.name)
+        + '<button type="button" data-chip-remove="' + p.id + '" aria-label="移除 ' + esc(p.name) + '">✕</button></span>';
+    }).join('');
+    $('#scope-empty').classList.toggle('hidden', chosen.length !== 0);
+    $('#preview-names').textContent = chosen.length
+      ? '将应用到：' + chosen.map(function(p){ return p.name; }).join('、')
+      : '尚未选择资料';
+    $('#btn-apply').disabled = chosen.length === 0;
+  }
+  document.addEventListener('click', function(e){
+    var rm = e.target.closest('[data-chip-remove]');
+    if(rm){ selected.delete(rm.getAttribute('data-chip-remove')); syncSelection(); return; }
+    var act = e.target.closest('[data-scope-action]');
+    if(!act) return;
+    var kind = act.getAttribute('data-scope-action');
+    if(kind === 'all') profiles.forEach(function(p){ selected.add(p.id); });
+    else if(kind === 'clear') selected.clear();
+    else if(kind === 'invert'){
+      profiles.forEach(function(p){
+        if(selected.has(p.id)) selected.delete(p.id); else selected.add(p.id);
+      });
+    }
+    else if(kind === 'muse'){
+      selected.clear();
+      profiles.forEach(function(p){ if(p.name.indexOf('10Muse') === 0) selected.add(p.id); });
+    }
+    syncSelection();
+  });
+
+  /* ---------- 页面切换 ---------- */
+  var PAGE_META = {
+    overview:   '总览',
+    create:     '批量创建',
+    profiles:   '用户资料',
+    startup:    '起始页',
+    extensions: '扩展程序',
+    bookmarks:  '书签',
+    appearance: '外观与隐私',
+    io:         '导入 / 导出',
+    history:    '操作记录'
+  };
+  function goBatch(page){
+    $('#page-home').classList.add('hidden');
+    $('#page-batch').classList.remove('hidden');
+    setBatchPage(page || 'overview');
+  }
+  var currentPage = 'overview';
+  var pageEnterDone = {};
+  var bmHtml = '';   /* 导入的 bookmarks.html 内容 */
+  function setBatchPage(page){
+    currentPage = page;
+    $$('.nav-item[data-page]').forEach(function(n){
+      n.classList.toggle('active', n.getAttribute('data-page') === page);
+    });
+    $$('.batch-page').forEach(function(s){
+      s.classList.toggle('hidden', s.getAttribute('data-batch-page') !== page);
+    });
+    var meta = PAGE_META[page];
+    if(meta){ $('#batch-title').textContent = meta; }
+    $('.batch-main').scrollTop = 0;
+    var tw = $('.profile-table-wrap');
+    if(tw){ tw.scrollTop = 0; tw.scrollLeft = 0; }
+    if(!pageEnterDone[page]){
+      pageEnterDone[page] = true;
+      onFirstEnterPage(page);
+    }
+  }
+  /* 进入某功能页时加载真实数据 */
+  function onFirstEnterPage(page){
+    if(page === 'startup'){
+      api('/api/startup?profile=Default').then(function(s){
+        var mode = s.restore_on_startup === 4 ? '4' : (s.restore_on_startup === 5 ? '5' : '1');
+        $$('[data-radio-group="startup-mode"] .radio-card').forEach(function(c){
+          c.classList.toggle('active', c.getAttribute('data-mode') === mode);
+        });
+        if(s.urls && s.urls.length){
+          $('#url-rows').innerHTML = s.urls.map(urlRow).join('');
+        }
+        if(typeof s.show_shortcuts === 'boolean'){
+          var sc = $('[data-switch-toast="显示快捷方式"]');
+          if(sc) sc.checked = s.show_shortcuts;
+        }
+        if(typeof s.show_bookmarks === 'boolean'){
+          var sb = $('[data-switch-toast="显示书签栏"]');
+          if(sb) sb.checked = s.show_bookmarks;
+        }
+      }).catch(function(){ /* 离线演示模式 */ });
+    }
+    else if(page === 'extensions'){
+      /* 合并「默认」与已选资料的本机扩展，保证扩展 ID 真实可用 */
+      var srcNames = ['Default'].concat(selectedNames());
+      srcNames = srcNames.filter(function(v, i, a){ return a.indexOf(v) === i; });
+      Promise.all(srcNames.map(function(n){
+        return api('/api/extensions?profile=' + encodeURIComponent(n))
+          .then(function(res){ return res.extensions; })
+          .catch(function(){ return []; });
+      })).then(function(lists){
+        var byId = {};
+        lists.forEach(function(exts){
+          exts.forEach(function(x){ if(!byId[x.id]) byId[x.id] = x; });
+        });
+        var real = Object.keys(byId).map(function(id){ return byId[id]; });
+        if(!real.length) return;
+        EXTENSIONS.length = 0;
+        real.forEach(function(x, i){
+          var action = x.state === 1 ? 1 : (x.state === 0 ? 2 : 1);
+          if(x.location === 5) action = 4;   /* Chrome 内置组件（Gemini 等）默认不处理 */
+          EXTENSIONS.push({
+            id: x.id, name: x.name || ('扩展 ' + (i + 1)),
+            meta: (x.from_webstore ? 'Chrome 网上应用店' : (x.location === 5 ? 'Chrome 内置' : '本机扩展'))
+                  + ' · ' + x.id.slice(0, 8) + '…',
+            letter: (x.name || '?').charAt(0).toUpperCase(),
+            color: CHIP_COLORS[i % CHIP_COLORS.length],
+            action: action, from_webstore: x.from_webstore, path: x.path
+          });
+        });
+        renderExtList();
+        $('#stat-ext').textContent = EXTENSIONS.length;
+        toast('已载入本机 ' + EXTENSIONS.length + ' 个扩展，请为每个扩展选择处理方式');
+      }).catch(function(){ /* 离线演示模式 */ });
+    }
+    else if(page === 'bookmarks'){
+      refreshBookmarkSource();
+    }
+    else if(page === 'history'){
+      renderHistory();
+    }
+    else if(page === 'overview'){
+      renderHistory();
+    }
+  }
+  function selectedNames(){ return profiles.filter(function(p){ return selected.has(p.id); }).map(function(p){ return p.id; }); }
+  function refreshBookmarkSource(){
+    var src = activeRadioCard('bookmark-source');
+    var source = src ? (src.getAttribute('data-source') || 'Default') : 'Default';
+    if(source === 'html'){ return; }
+    var srcProfile = source === 'template' ? 'Default' : source;
+    api('/api/bookmarks/stats?source=' + encodeURIComponent(srcProfile)).then(function(st){
+      var bar = st.tree[0] || {count:0, children:[]}, other = st.tree[1] || {count:0};
+      $('#bm-bar-count').textContent = bar.count + ' 条';
+      $('#bm-other-count').textContent = other.count + ' 条';
+      $('#bm-bar-children').innerHTML = (bar.children || []).map(function(c){
+        return '<div class="tree-row child">' + FOLDER_SVG + esc(c.name || '（未命名）') + '<span class="tree-count">' + c.count + ' 条</span></div>';
+      }).join('');
+      $('#bm-src-desc').textContent = '共 ' + st.total + ' 条书签，含书签栏与其他书签。';
+      $('#stat-bm').textContent = st.total;
+      refreshBookmarkDiff(source, srcProfile);
+    }).catch(function(){ /* 离线演示模式 */ });
+  }
+  function currentBookmarkMode(){
+    var t = activeSeg('bookmark-mode');
+    return t.indexOf('覆盖') >= 0 ? 'overwrite' : (t.indexOf('追加') >= 0 ? 'append' : 'merge');
+  }
+  function refreshBookmarkDiff(source, srcProfile){
+    var names = selectedNames();
+    if(!names.length) return;
+    api('/api/bookmarks/diff?source=' + encodeURIComponent(srcProfile)
+        + '&mode=' + currentBookmarkMode() + '&profiles=' + encodeURIComponent(names.join('|')))
+      .then(function(d){
+        $('#diff-add').textContent = '+' + d.add;
+        $('#diff-del').textContent = '−' + d.del;
+        $('#diff-skip').textContent = d.skip;
+      }).catch(function(){ /* 离线演示模式 */ });
+  }
+  $('#side-nav-items').addEventListener('click', function(e){
+    var item = e.target.closest('.nav-item[data-page]');
+    if(item) setBatchPage(item.getAttribute('data-page'));
+  });
+  $('#btn-back-home').addEventListener('click', function(){
+    $('#page-batch').classList.add('hidden');
+    $('#page-home').classList.remove('hidden');
+  });
+
+  /* ---------- 总览模块卡 ---------- */
+  var MODULES = [
+    ['create', '批量创建资料', '按前缀与序号一次生成多个资料，可套用装机模板。', '#e6f4ea', '#1e8e3e', '<path d="M12 5v14M5 12h14"/>'],
+    ['profiles', '批量修改资料', '统一改名、主题色、分组与桌面快捷方式。', '#f3e8fd', '#8430ce', '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/>'],
+    ['startup', '统一起始页', '启动时打开同一组网页，新标签页外观一致。', '#fef7e0', '#b06000', '<path d="m4 11 8-7 8 7"/><path d="M6 9.5V20h12V9.5"/>'],
+    ['extensions', '同步扩展程序', '一份扩展清单，安装 / 启用 / 禁用到每个资料。', '#fce8e6', '#d93025', '<path d="M9 4a2.5 2.5 0 1 1 5 0h6v6a2.5 2.5 0 1 0 0 5v5h-6a2.5 2.5 0 1 1-5 0H4v-6a2.5 2.5 0 1 0 0-5V4z"/>'],
+    ['bookmarks', '同步书签', '合并来源书签并自动去重，差异先预览。', '#e0f2f1', '#00796b', '<path d="M6 3.5h12V21l-6-4.2L6 21z"/>'],
+    ['appearance', '外观与隐私', '主题、搜索引擎、下载目录与隐私选项统一。', '#fce4ec', '#c2185b', '<circle cx="12" cy="12" r="8.5"/><circle cx="8.5" cy="10" r="1.4"/><circle cx="15.5" cy="9" r="1.4"/><circle cx="10" cy="15.5" r="1.4"/>']
+  ];
+  $('#module-grid').innerHTML = MODULES.map(function(m){
+    return '<button type="button" class="module-card" data-module="' + m[0] + '">'
+      + '<span class="module-icon" style="background:' + m[3] + ';color:' + m[4] + '">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + m[5] + '</svg></span>'
+      + '<h4>' + m[1] + '</h4><p>' + m[2] + '</p></button>';
+  }).join('');
+  $('#module-grid').addEventListener('click', function(e){
+    var card = e.target.closest('[data-module]');
+    if(card) setBatchPage(card.getAttribute('data-module'));
+  });
+
+  /* ---------- 单选卡 / 分段选择器 ---------- */
+  var FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2.5h8A1.5 1.5 0 0 1 21 8v10.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
+  document.addEventListener('click', function(e){
+    var rc = e.target.closest('.radio-card');
+    if(rc){
+      var group = rc.closest('[data-radio-group]');
+      if(group){
+        $$('.radio-card', group).forEach(function(c){ c.classList.remove('active'); });
+        rc.classList.add('active');
+        if(group.getAttribute('data-radio-group') === 'avatar-mode'){
+          avatarMode = rc.getAttribute('data-avatar-mode') || 'rotate';
+          updateCreatePreview();
+        }
+        else if(group.getAttribute('data-radio-group') === 'bookmark-source'){
+          var src = rc.getAttribute('data-source');
+          if(src === 'html'){
+            $('#file-bookmarks-html').click();   /* 选择 HTML 文件 */
+          } else {
+            refreshBookmarkSource();
+          }
+        }
+        toast('已选择「' + $('.rc-title', rc).textContent.trim() + '」');
+      }
+      return;
+    }
+    var seg = e.target.closest('.segmented button');
+    if(seg){
+      var segGroup = seg.closest('.segmented');
+      $$('button', segGroup).forEach(function(b){ b.classList.remove('active'); });
+      seg.classList.add('active');
+      if(segGroup.getAttribute('data-segment-group') === 'avatar-style'){
+        tableAvatarStyle = seg.getAttribute('data-avatar-style') || 'animal';
+        /* 全局样式切换重新作用于全部资料，覆盖此前逐个选定的头像显示 */
+        profiles.forEach(function(p){ p.avatarChosen = false; });
+        renderProfileTable();
+        toast(tableAvatarStyle === 'digital'
+          ? '资料列表已切换为数字头像（数字与资料序号一致，「默认」保持原样）'
+          : '资料列表已切回动物头像');
+        return;
+      }
+      var extRow = seg.closest('.ext-row');
+      if(extRow){
+        var idx = $$('.ext-row').indexOf(extRow);
+        if(EXTENSIONS[idx]) EXTENSIONS[idx].action = $$('button', segGroup).indexOf(seg);
+        toast('「' + $('.ext-name', extRow).textContent + '」将' + seg.textContent.trim());
+      } else {
+        if(segGroup.getAttribute('data-segment-group') === 'bookmark-mode'){
+          var srcCard = activeRadioCard('bookmark-source');
+          refreshBookmarkDiff(srcCard ? (srcCard.getAttribute('data-source') || 'Default') : 'Default',
+                              srcCard && srcCard.getAttribute('data-source') !== 'template' ? (srcCard.getAttribute('data-source') || 'Default') : 'Default');
+        }
+        toast('同步方式：' + seg.textContent.trim());
+      }
+    }
+  });
+
+  /* ---------- 批量创建预览 ---------- */
+  var CHIP_COLORS = ['#0f9d8f','#1a73e8','#e8710a','#d93025','#8430ce','#e52592','#f9ab00'];
+  function clampCount(v){ v = parseInt(v, 10); if(isNaN(v)) v = 1; return Math.max(1, Math.min(30, v)); }
+  function updateCreatePreview(){
+    var prefix = $('#create-prefix').value.trim() || 'Profile';
+    var start = parseInt($('#create-start').value, 10);
+    if(isNaN(start) || start < 1) start = 1;
+    var count = clampCount($('#create-count').value);
+    $('#create-count').value = count;
+    $('#create-range').value = count;
+    var chips = '';
+    for(var i = 0; i < count; i++){
+      var num = start + i;
+      if(avatarMode === 'digital'){
+        chips += '<span class="preview-chip has-avatar"><span class="preview-avatar">'
+          + digitalAvatarSVG(num) + '</span>' + esc(prefix) + num + '</span>';
+      } else {
+        chips += '<span class="preview-chip"><span class="dot" style="background:'
+          + CHIP_COLORS[i % CHIP_COLORS.length] + '"></span>' + esc(prefix) + num + '</span>';
+      }
+    }
+    $('#create-preview').innerHTML = chips;
+    var digitalBox = $('#digital-preview');
+    if(digitalBox){
+      digitalBox.classList.toggle('hidden', avatarMode !== 'digital');
+      if(avatarMode === 'digital') $('#digital-preview-chips').innerHTML = chips;
+    }
+    $('#create-note').textContent = '将创建 ' + count + ' 个资料：' + prefix + start + ' … ' + prefix + (start + count - 1)
+      + (avatarMode === 'digital' ? '，界面显示数字头像（Chrome 本身只支持内置头像，将用不同的内置头像 + 序号名称区分）' : '')
+      + '，存储于 Chrome 用户数据目录，并套用所选模板。';
+  }
+  ['create-prefix','create-start','create-count'].forEach(function(id){
+    document.getElementById(id).addEventListener('input', updateCreatePreview);
+  });
+  $('#create-range').addEventListener('input', function(){
+    $('#create-count').value = this.value;
+    updateCreatePreview();
+  });
+  $('#count-minus').addEventListener('click', function(){
+    $('#create-count').value = clampCount($('#create-count').value) - 1;
+    updateCreatePreview();
+  });
+  $('#count-plus').addEventListener('click', function(){
+    $('#create-count').value = clampCount($('#create-count').value) + 1;
+    updateCreatePreview();
+  });
+  $('#btn-do-create').addEventListener('click', function(){
+    var prefix = $('#create-prefix').value.trim() || 'Profile';
+    var start = parseInt($('#create-start').value, 10) || 1;
+    var count = clampCount($('#create-count').value);
+    var tplTitle = activeRadioTitle('create-template');
+    var template = tplTitle.indexOf('克隆') >= 0 ? 'clone' : (tplTitle.indexOf('装机') >= 0 ? 'mytpl' : 'blank');
+    var self = this;
+    function attempt(force){
+      self.disabled = true;
+      toast('正在创建 ' + count + ' 个资料…');
+      guardChromeClosed(force)
+        .then(function(){
+          return api('/api/profiles/create', {prefix: prefix, start: start, count: count,
+                                              template: template, avatar_mode: avatarMode,
+                                              make_shortcuts: ($('[data-switch-toast="创建桌面快捷方式"]') || {}).checked === true,
+                                              color_match: ($('[data-switch-toast="主题色随头像匹配"]') || {}).checked === true,
+                                              force: force});
+        })
+        .then(function(res){
+          var names = res.created.map(function(c){ return c.display; }).join('、');
+          /* 新资料自动加入批量选择，后续「应用」直接作用于它们 */
+          res.created.forEach(function(c){ selected.add(c.dir); });
+          syncSelection();
+          toast('已创建 ' + res.created.length + ' 个资料：' + names
+            + (res.template_applied ? '，已套用所选模板（起始页/扩展/书签/外观）' : '')
+            + '。重启 Chrome 后生效');
+          return loadState(true);
+        })
+        .catch(function(e){
+          if(e.needsForce){
+            uiConfirm(e.message + '\n\n仍要继续吗？', {yes: '强制继续', kill: '强制结束 Chrome'})
+              .then(function(choice){
+                if(choice === 'cancel' || choice === false){ self.disabled = false; return; }
+                if(choice === 'kill'){
+                  api('/api/chrome/kill', {}).then(function(){
+                    toast('已结束所有 Chrome 进程，请重新点击「批量创建资料」');
+                    self.disabled = false;
+                  }).catch(function(){ self.disabled = false; });
+                  return;
+                }
+                attempt(true);
+              });
+            return;
+          }
+          toast((e.message || '').indexOf('Chrome') >= 0 ? e.message : '创建失败：' + e.message);
+        })
+        .finally(function(){ self.disabled = false; });
+    }
+    attempt(false);
+  });
+
+  /* ---------- 保存装机模板 / 访客模式 ---------- */
+  function collectTemplateConfig(){
+    var cfg = {};
+    try { cfg.startup = collectApply('startup'); } catch(err){ cfg.startup = {mode: 5, urls: []}; }
+    try { cfg.extensions = collectApply('extensions'); } catch(err){ cfg.extensions = {items: []}; }
+    try { cfg.bookmarks = collectApply('bookmarks'); } catch(err){ cfg.bookmarks = null; }
+    try { cfg.appearance = collectApply('appearance'); } catch(err){ cfg.appearance = null; }
+    if(cfg.bookmarks && cfg.bookmarks.source === 'html' && !cfg.bookmarks.html) cfg.bookmarks = null;
+    return cfg;
+  }
+  function saveTemplateConfig(){
+    api('/api/template/save', collectTemplateConfig())
+      .then(function(){
+        toast('装机模板已保存：起始页、扩展清单、书签来源与外观设置。批量创建选「我的装机模板」时自动套用');
+        pageEnterDone['create'] = false; /* 允许重新进入时刷新提示 */
+      })
+      .catch(function(e){ toast('保存模板失败：' + e.message); });
+  }
+  $('#btn-save-template').addEventListener('click', saveTemplateConfig);
+  $('#btn-save-template-top').addEventListener('click', saveTemplateConfig);
+  $('#btn-guest').addEventListener('click', function(){
+    api('/api/profiles/guest', {})
+      .then(function(){ toast('已以访客模式打开 Chrome 窗口（不保存浏览记录）'); })
+      .catch(function(e){ toast('打开失败：' + e.message); });
+  });
+  $('#btn-kill-chrome').addEventListener('click', function(){
+    api('/api/state?force=1').then(function(st){
+      if(st.windows === 0 && !st.background_process){
+        toast('Chrome 当前没有在运行'); return;
+      }
+      return uiConfirm('确定结束所有 Chrome 进程（含后台进程）？\n未保存的网页数据会丢失。', {yes: '结束 Chrome'})
+        .then(function(ok){
+          if(!ok) return;
+          killChromeAndRefresh();
+        });
+    }).catch(function(e){ toast('操作失败：' + e.message); });
+  });
+
+  /* ---------- 批量改名预览 / 复制所选 / 删除所选 ---------- */
+  $('#btn-preview-rename').addEventListener('click', function(){
+    if(selected.size === 0){ toast('请先勾选资料'); return; }
+    var find = $('#ren-find').value, replace = $('#ren-replace').value, suffix = $('#ren-suffix').value;
+    var lines = profiles.filter(function(p){ return selected.has(p.id); }).map(function(p){
+      var nn = (find ? p.name.split(find).join(replace) : p.name) + suffix;
+      return '「' + p.name + '」→「' + nn + '」';
+    });
+    uiConfirm('改名预览（确认后请点下方「应用到已选资料」执行）：\n\n' + lines.join('\n'), {yes: '知道了'});
+  });
+  $('#btn-copy-selected').addEventListener('click', function(){
+    var targets = profiles.filter(function(p){ return selected.has(p.id); });
+    if(!targets.length){ toast('请先勾选资料'); return; }
+    guardedApi(function(f){
+      var chain = Promise.resolve();
+      targets.forEach(function(p){
+        chain = chain.then(function(){
+          return api('/api/profiles/copy', {profile: p.id, display: p.name + ' 副本', force: f});
+        });
+      });
+      return chain.then(function(){
+        toast('已复制 ' + targets.length + ' 个资料（含其起始页、扩展与书签），重启 Chrome 后生效');
+        return loadState(true);
+      });
+    }).catch(function(e){ if(e.message !== '已取消') toast('复制失败：' + e.message); });
+  });
+  $('#btn-delete-selected').addEventListener('click', function(){
+    var targets = profiles.filter(function(p){ return selected.has(p.id); });
+    if(!targets.length){ toast('请先勾选资料'); return; }
+    uiConfirm('确定删除所选 ' + targets.length + ' 个资料？\n它们的浏览数据与配置文件将一并删除，且不可恢复。', {yes: '删除'})
+      .then(function(ok){
+        if(!ok) return;
+        guardedApi(function(f){
+          var chain = Promise.resolve();
+          targets.forEach(function(p){
+            chain = chain.then(function(){ return api('/api/profiles/delete', {profile: p.id, force: f}); });
+          });
+          return chain.then(function(){
+            targets.forEach(function(p){ selected.delete(p.id); });
+            toast('已删除 ' + targets.length + ' 个资料');
+            return loadState(true);
+          });
+        }).catch(function(e){ if(e.message !== '已取消') toast('删除失败：' + e.message); });
+      });
+  });
+
+  /* ---------- 导入本地 CRX（未打包扩展，ID 由路径哈希生成） ---------- */
+  $('#btn-add-crx').addEventListener('click', function(){
+    uiConfirm('输入扩展文件夹（解压后的目录）绝对路径：\n将按 Chrome 规则由路径生成真实扩展 ID 并加入清单。',
+      {input: true, placeholder: '例如 D:\\Extensions\\my-extension', yes: '加入清单'})
+      .then(function(v){
+        if(!v) return;
+        if(!/^[a-zA-Z]:[\\/].+/.test(v)){ toast('请输入合法的本地路径'); return; }
+        if(EXTENSIONS.some(function(e){ return e.path && e.path.toLowerCase() === v.toLowerCase(); })){
+          toast('该扩展已在清单中'); return;
+        }
+        EXTENSIONS.push({id: '', name: '本地扩展 ' + v.split(/[\\/]/).pop(),
+          meta: '本地未打包扩展 · ' + v, letter: 'L', color: '#5f6368',
+          action: 0, from_webstore: false, path: v});
+        renderExtList();
+        $('#stat-ext').textContent = EXTENSIONS.length;
+        toast('已加入清单，应用后将在已选资料中加载该扩展');
+      });
+  });
+
+  /* ---------- 导入配置文件（保存为装机模板） ---------- */
+  $('#btn-import-config').addEventListener('click', function(){ $('#file-import-config').click(); });
+  $('#file-import-config').addEventListener('change', function(){
+    var f = this.files[0];
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try {
+        var cfg = JSON.parse(reader.result);
+        /* 兼容导出的 profiles 结构：转换为装机模板格式 */
+        if(cfg.startup && cfg.startup.restore_on_startup){
+          cfg.startup = {mode: cfg.startup.restore_on_startup, urls: cfg.startup.urls || []};
+        }
+        api('/api/template/save', cfg)
+          .then(function(){ toast('配置已导入并保存为装机模板，批量创建选「我的装机模板」即可套用'); })
+          .catch(function(e){ toast('导入失败：' + e.message); });
+      } catch(err){ toast('配置文件格式不正确'); }
+    };
+    reader.readAsText(f);
+    this.value = '';
+  });
+
+  /* ---------- HTML 书签文件 ---------- */
+  $('#file-bookmarks-html').addEventListener('change', function(){
+    var f = this.files[0];
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var m = (reader.result.match(/<A\s+HREF=/gi) || []).length;
+      if(!m){ bmHtml = ''; toast('文件里没有找到书签链接'); return; }
+      bmHtml = reader.result;
+      toast('已读取 ' + f.name + '：' + m + ' 条书签，应用时按所选方式写入');
+    };
+    reader.readAsText(f);
+    this.value = '';
+  });
+
+  /* ---------- 查看详细差异 ---------- */
+  $('#btn-diff-detail').addEventListener('click', function(){
+    if(selected.size === 0){ toast('请先勾选资料'); return; }
+    var page = currentPage;
+    if(!APPLY_PAGES[page]){ toast('请进入具体功能页查看差异'); return; }
+    var lines = ['影响的资料：' + selectedNames().join('、')];
+    try {
+      var p = collectApply(page);
+      if(page === 'startup'){
+        lines.push('启动方式：' + activeRadioTitle('startup-mode'));
+        if(p.urls && p.urls.length) lines.push('网址组：' + p.urls.join('、'));
+        lines.push('新标签页：显示快捷方式 ' + (p.ntp.show_shortcuts ? '开' : '关')
+          + '，显示书签栏 ' + (p.ntp.show_bookmarks ? '开' : '关'));
+      } else if(page === 'extensions'){
+        p.items.forEach(function(it){
+          if(it.action === 4) return;
+          lines.push('扩展「' + it.name + '」→ ' + EXT_ACTIONS[it.action]
+            + (it.path ? '（' + it.path + '）' : ''));
+        });
+        lines.push('固定到工具栏：' + (p.pinned ? '是' : '否'));
+      } else if(page === 'bookmarks'){
+        lines.push('来源：' + (p.html ? '导入的 HTML 文件' : p.source_profile)
+          + '，方式：' + currentBookmarkMode());
+        lines.push('差异：将新增 +' + $('#diff-add').textContent.replace('+','')
+          + '，删除 −' + $('#diff-del').textContent.replace('−','')
+          + '，重复跳过 ' + $('#diff-skip').textContent);
+      } else if(page === 'appearance'){
+        lines.push('页面缩放：' + p.zoom + '，下载位置：' + (p.download_dir || '不修改'));
+        lines.push('搜索引擎：' + p.search_engine + '，不跟踪：' + (p.dnt ? '开' : '关')
+          + '，阻止第三方 Cookie：' + (p.block_3p ? '开' : '关'));
+      } else if(page === 'profiles'){
+        lines.push('批量改名：查找「' + p.find + '」替换为「' + p.replace + '」后缀「' + p.suffix + '」');
+      }
+    } catch(err){ lines.push(err.message); }
+    uiConfirm(lines.join('\n'), {yes: '知道了'});
+  });
+
+  /* ---------- 用户资料表格 ---------- */
+  function profileAvatarHTML(p){
+    /* 在「修改头像」里明确选过的头像优先于列表的全局样式切换 */
+    if(p.avatarChosen) return avatarSVGFor(p);
+    if(p.avatarIndex != null && AVATARS_SRV.ok) return chromeAvatarImg(p.avatarIndex);
+    if(tableAvatarStyle === 'digital' && p.id !== 'default'){
+      var m = /(\d+)$/.exec(p.name);
+      if(m) return digitalAvatarSVG(parseInt(m[1], 10));
+    }
+    return AVATARS[p.avatar] || AVATARS.person;
+  }
+  function renderProfileTable(){
+    $('#profile-table-body').innerHTML = profiles.map(function(p){
+      var dots = THEME_COLORS.map(function(c){
+        return '<button type="button" class="theme-dot' + (c === p.color ? ' active' : '')
+          + '" style="background:' + c + '" data-theme-color="' + c + '" data-theme-for="' + p.id
+          + '" aria-label="将 ' + esc(p.name) + ' 主题色设为 ' + c + '"></button>';
+      }).join('');
+      return '<tr>'
+        + '<td><button type="button" class="row-check" data-row-check="' + p.id + '" aria-pressed="' + selected.has(p.id) + '" aria-label="选择 ' + esc(p.name) + '">'
+        +   '<span class="check' + (selected.has(p.id) ? ' on' : '') + '">' + checkSvg + '</span></button></td>'
+        + '<td><div class="profile-cell"><span class="mini-avatar-wrap"><button type="button" class="mini-avatar-btn" data-avatar-for="' + p.id + '" title="修改头像" aria-label="修改 ' + esc(p.name) + ' 的头像"><span class="mini-avatar">' + profileAvatarHTML(p) + '</span></button>'
+        +   '<span class="status-dot' + (p.running ? ' running' : '') + '" title="' + (p.running ? '已打开' : '未打开') + '"></span></span>'
+        +   '<div><input class="name-input" type="text" value="' + esc(p.name) + '" data-name-for="' + p.id + '" aria-label="资料名称">'
+        +   '<div class="cell-sub">上次使用：' + p.last + '</div></div></div></td>'
+        + '<td class="hide-mobile"><span class="group-tag">' + p.group + '</span></td>'
+        + '<td><div class="theme-dots">' + dots + '</div></td>'
+        + '<td class="hide-mobile">' + p.ext + ' 个</td>'
+        + '<td class="hide-mobile">' + p.bookmarks + ' 条</td>'
+        + '<td><label class="switch"><input type="checkbox" ' + (p.shortcut ? 'checked' : '')
+        +   ' data-shortcut-for="' + p.id + '" aria-label="' + esc(p.name) + ' 桌面快捷方式"><span class="track"></span></label></td>'
+        + '<td><button type="button" class="link-btn" data-open-profile="' + p.id + '">打开</button></td>'
+        + '</tr>';
+    }).join('');
+  }
+  $('#profile-table-body').addEventListener('click', function(e){
+    var avatarBtn = e.target.closest('[data-avatar-for]');
+    if(avatarBtn){ openAvatarModal(profileById(avatarBtn.getAttribute('data-avatar-for'))); return; }
+    var chk = e.target.closest('[data-row-check]');
+    if(chk){
+      var id = chk.getAttribute('data-row-check');
+      if(selected.has(id)) selected.delete(id); else selected.add(id);
+      syncSelection();
+      return;
+    }
+    var dot = e.target.closest('[data-theme-color]');
+    if(dot){
+      var p = profileById(dot.getAttribute('data-theme-for'));
+      p.color = dot.getAttribute('data-theme-color');
+      $$('.theme-dot', dot.closest('.theme-dots')).forEach(function(d){ d.classList.remove('active'); });
+      dot.classList.add('active');
+      syncSelection();
+      api('/api/profiles/set-color', {profile: p.id, color: p.color})
+        .then(function(){ toast('已将「' + p.name + '」主题色切换为所选颜色，重启 Chrome 后生效'); })
+        .catch(function(err){
+          if(err.needsForce){
+            guardedApi(function(f){
+              return api('/api/profiles/set-color', {profile: p.id, color: p.color, force: f});
+            }).catch(function(e2){ if(e2.message !== '已取消') toast('设置主题色失败：' + e2.message); });
+          } else toast('设置主题色失败：' + err.message);
+        });
+      return;
+    }
+    var open = e.target.closest('[data-open-profile]');
+    if(open) openProfile(profileById(open.getAttribute('data-open-profile')));
+  });
+  $('#profile-table-body').addEventListener('change', function(e){
+    var nameInput = e.target.closest('[data-name-for]');
+    if(nameInput){
+      var p = profileById(nameInput.getAttribute('data-name-for'));
+      var old = p.name;
+      var newName = nameInput.value.trim() || old;
+      nameInput.value = newName;
+      if(newName === old) return;
+      api('/api/profiles/rename', {profile: p.id, new_name: newName})
+        .then(function(){
+          p.name = newName;
+          renderProfiles();
+          syncSelection();
+          toast('已将「' + old + '」改名为「' + p.name + '」');
+        })
+        .catch(function(err){
+          if(err.needsForce){
+            guardedApi(function(f){
+              return api('/api/profiles/rename', {profile: p.id, new_name: newName, force: f})
+                .then(function(){
+                  p.name = newName;
+                  renderProfiles();
+                  syncSelection();
+                  toast('已将「' + old + '」改名为「' + p.name + '」（重启 Chrome 后完全生效）');
+                });
+            }).catch(function(e2){
+              nameInput.value = old;
+              if(e2.message !== '已取消') toast('改名失败：' + e2.message);
+            });
+          } else {
+            nameInput.value = old;
+            toast('改名失败：' + err.message);
+          }
+        });
+      return;
+    }
+    var sc = e.target.closest('[data-shortcut-for]');
+    if(sc){
+      var sp = profileById(sc.getAttribute('data-shortcut-for'));
+      sp.shortcut = sc.checked;
+      if(sc.checked){
+        api('/api/profiles/shortcut', {profile: sp.id, display: sp.name})
+          .then(function(res){ toast('已在桌面创建快捷方式：' + res.shortcut); })
+          .catch(function(err){ toast('创建快捷方式失败：' + err.message); });
+      } else {
+        toast('提示：如需移除桌面快捷方式，请直接删除桌面上对应的 .lnk 文件');
+      }
+    }
+  });
+
+  /* ---------- 修改头像弹窗 ---------- */
+  var avatarModal = $('#avatar-modal');
+  var avatarTarget = null;      /* 正在修改头像的资料 */
+  var pendingAvatar = null;     /* {kind:'animal',key} 或 {kind:'text',color}，保存前不落盘 */
+  var avatarOpener = null;
+  var avatarCheckSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>';
+
+  function pendingAvatarSVG(p){
+    if(pendingAvatar && pendingAvatar.kind === 'text'){
+      return textAvatarSVG(profileAvatarText(p).text, pendingAvatar.color);
+    }
+    if(pendingAvatar && pendingAvatar.kind === 'chrome' && AVATARS_SRV.ok){
+      return chromeAvatarImg(pendingAvatar.index);
+    }
+    if((!pendingAvatar || pendingAvatar.kind !== 'text') && p.avatarIndex != null && AVATARS_SRV.ok){
+      return chromeAvatarImg(p.avatarIndex);
+    }
+    return AVATARS[pendingAvatar ? pendingAvatar.key : p.avatar] || AVATARS.person;
+  }
+  function renderAvatarPicker(){
+    var p = avatarTarget;
+    if(!p) return;
+    $('#avatar-modal-title').textContent = '修改头像 · ' + p.name;
+    $('#avatar-preview-name').textContent = p.name;
+    $('#avatar-preview-state').textContent = p.running ? '已打开' : '未打开';
+    $('#avatar-preview-dot').className = 'status-dot' + (p.running ? ' running' : '');
+    $('#avatar-preview-img').innerHTML = pendingAvatarSVG(p);
+    if(AVATARS_SRV.ok){
+      /* Chrome 原生头像（后端从 Chrome 安装目录提取的真实图片） */
+      $('#avatar-grid').innerHTML = AVATARS_SRV.indices.map(function(idx){
+        var sel = pendingAvatar.kind === 'chrome' && pendingAvatar.index === idx;
+        return '<button type="button" class="avatar-option' + (sel ? ' selected' : '') + '" role="option"'
+          + ' aria-selected="' + sel + '" aria-label="Chrome 原生头像 ' + (idx + 1) + '" title="Chrome 原生头像 ' + (idx + 1) + '"'
+          + ' data-avatar-index="' + idx + '">'
+          + '<span class="avatar-option-circle"><span class="avatar-option-img">' + chromeAvatarImg(idx) + '</span>'
+          + '<span class="avatar-option-check">' + avatarCheckSvg + '</span></span>'
+          + '<span class="avatar-option-label">原生 ' + (idx + 1) + '</span></button>';
+      }).join('');
+    } else {
+      $('#avatar-grid').innerHTML = AVATAR_LIBRARY.map(function(item){
+        var sel = pendingAvatar.kind === 'animal' && pendingAvatar.key === item.key;
+        return '<button type="button" class="avatar-option' + (sel ? ' selected' : '') + '" role="option"'
+          + ' aria-selected="' + sel + '" aria-label="' + item.label + '头像" title="' + item.label + '"'
+          + ' data-avatar-key="' + item.key + '">'
+          + '<span class="avatar-option-circle"><span class="avatar-option-img">' + AVATARS[item.key] + '</span>'
+          + '<span class="avatar-option-check">' + avatarCheckSvg + '</span></span>'
+          + '<span class="avatar-option-label">' + item.label + '</span></button>';
+      }).join('');
+    }
+    var t = profileAvatarText(p);
+    $('#avatar-section-label').textContent = t.isDigital ? '数字头像' : '字母头像';
+    $('#avatar-digital-row').setAttribute('aria-label', t.isDigital ? '数字头像' : '字母头像');
+    /* 当前颜色排在第一位，保证已选中的颜色一定在这一排里可见 */
+    var natural = (p.avatarKind === 'digital' || p.avatarKind === 'letter')
+      ? (p.avatarColor || (t.isDigital ? digitalColor(t.num) : '#1a73e8'))
+      : (t.isDigital ? digitalColor(t.num) : '#1a73e8');
+    var colors = [natural].concat(DIGITAL_COLORS).filter(function(c, i, arr){
+      return arr.indexOf(c) === i;
+    }).slice(0, 6);
+    $('#avatar-digital-row').innerHTML = colors.map(function(color){
+      var sel = pendingAvatar.kind === 'text' && pendingAvatar.color === color;
+      var label = (t.isDigital ? '数字头像 ' : '字母头像 ') + t.text;
+      return '<button type="button" class="avatar-option' + (sel ? ' selected' : '') + '" role="option"'
+        + ' aria-selected="' + sel + '" aria-label="' + label + '" title="' + label + '"'
+        + ' data-avatar-color="' + color + '">'
+        + '<span class="avatar-option-circle"><span class="avatar-option-img">'
+        + textAvatarSVG(t.text, color) + '</span>'
+        + '<span class="avatar-option-check">' + avatarCheckSvg + '</span></span></button>';
+    }).join('');
+  }
+  function openAvatarModal(p){
+    if(!p) return;
+    closeMenus();
+    avatarTarget = p;
+    avatarOpener = document.activeElement;
+    if(p.avatarKind === 'digital' || p.avatarKind === 'letter'){
+      var t = profileAvatarText(p);
+      pendingAvatar = {kind:'text', color:p.avatarColor || (t.isDigital ? digitalColor(t.num) : '#1a73e8')};
+    } else {
+      pendingAvatar = {kind:'animal', key:p.avatar};
+    }
+    renderAvatarPicker();
+    avatarModal.classList.add('open');
+    var selectedOption = $('.avatar-option.selected', avatarModal);
+    if(selectedOption) selectedOption.focus();
+  }
+  function closeAvatarModal(){
+    if(!avatarModal.classList.contains('open')) return;
+    avatarModal.classList.remove('open');
+    avatarTarget = null;
+    pendingAvatar = null;
+    if(avatarOpener && avatarOpener.isConnected) avatarOpener.focus();
+    avatarOpener = null;
+  }
+  avatarModal.addEventListener('click', function(e){
+    if(e.target === avatarModal){ closeAvatarModal(); return; }
+    var chromeAv = e.target.closest('[data-avatar-index]');
+    if(chromeAv){
+      pendingAvatar = {kind:'chrome', index: parseInt(chromeAv.getAttribute('data-avatar-index'), 10)};
+      renderAvatarPicker();
+      var focusChrome = $('[data-avatar-index="' + pendingAvatar.index + '"]', avatarModal);
+      if(focusChrome) focusChrome.focus();
+      return;
+    }
+    var animal = e.target.closest('[data-avatar-key]');
+    if(animal){
+      pendingAvatar = {kind:'animal', key:animal.getAttribute('data-avatar-key')};
+      renderAvatarPicker();
+      var focusAnimal = $('[data-avatar-key="' + pendingAvatar.key + '"]', avatarModal);
+      if(focusAnimal) focusAnimal.focus();
+      return;
+    }
+    var text = e.target.closest('[data-avatar-color]');
+    if(text){
+      pendingAvatar = {kind:'text', color:text.getAttribute('data-avatar-color')};
+      renderAvatarPicker();
+      var focusText = $('[data-avatar-color="' + pendingAvatar.color + '"]', avatarModal);
+      if(focusText) focusText.focus();
+    }
+  });
+  $('#btn-avatar-cancel').addEventListener('click', closeAvatarModal);
+  $('#btn-avatar-close').addEventListener('click', closeAvatarModal);
+  $('#btn-avatar-save').addEventListener('click', function(){
+    var p = avatarTarget;
+    if(!p || !pendingAvatar) return;
+    var idx = null;
+    if(pendingAvatar.kind === 'chrome'){
+      idx = pendingAvatar.index;
+      p.avatarKind = 'animal';
+      p.avatarIndex = idx;
+      p.avatarChosen = true;
+    } else if(pendingAvatar.kind === 'text'){
+      p.avatarKind = profileAvatarText(p).isDigital ? 'digital' : 'letter';
+      p.avatarColor = pendingAvatar.color;
+      /* 数字/字母头像 Chrome 无原生支持，取近似内置图 */
+      var t = profileAvatarText(p);
+      idx = 26 + ((t.num || 1) % 18);
+    } else {
+      p.avatarKind = 'animal';
+      p.avatar = pendingAvatar.key;
+      p.avatarChosen = true;
+      var li = -1;
+      AVATAR_LIBRARY.forEach(function(item, i){ if(item.key === pendingAvatar.key) li = i; });
+      idx = 26 + (li >= 0 ? li % 18 : 0);
+    }
+    closeAvatarModal();
+    renderProfiles();
+    renderProfileTable();
+    syncSelection();
+    api('/api/profiles/set-avatar', {profile: p.id, avatar_index: idx})
+      .then(function(){ toast('头像已更新（Chrome 原生头像），重启 Chrome 后生效'); })
+      .catch(function(){ toast('界面头像已更新；同步到 Chrome 失败，请确认 Chrome 已关闭后重试'); });
+  });
+
+  /* ---------- 起始页网址列表 ---------- */
+  var START_URLS = ['https://www.google.com', 'https://github.com', 'https://mail.google.com'];
+  function urlRow(url){
+    return '<div class="url-row"><span class="drag-handle" title="拖动排序" aria-hidden="true">⠿</span>'
+      + '<input class="text-input" type="url" value="' + esc(url) + '" placeholder="输入网址，例如 https://example.com" aria-label="起始页网址">'
+      + '<button type="button" class="icon-btn url-del" data-url-del aria-label="删除此网址">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>';
+  }
+  $('#url-rows').innerHTML = START_URLS.map(urlRow).join('');
+  $('#btn-add-url').addEventListener('click', function(){
+    var wrap = document.createElement('div');
+    wrap.innerHTML = urlRow('');
+    var row = wrap.firstChild;
+    $('#url-rows').appendChild(row);
+    row.querySelector('input').focus();
+    toast('已添加一行网址，填写后将随起始页一起统一');
+  });
+  $('#url-rows').addEventListener('click', function(e){
+    var del = e.target.closest('[data-url-del]');
+    if(del){
+      var row = del.closest('.url-row');
+      var val = row.querySelector('input').value;
+      row.remove();
+      toast(val ? '已移除网址 ' + val : '已移除空网址行');
+    }
+  });
+
+  /* ---------- 扩展清单 ---------- */
+  var EXTENSIONS = [
+    {name:'uBlock Origin', meta:'v1.61.2 · Chrome 网上应用店', letter:'u', color:'#d93025', action:0},
+    {name:'沉浸式翻译', meta:'v1.9.4 · Chrome 网上应用店', letter:'译', color:'#1a73e8', action:0},
+    {name:'Tampermonkey', meta:'v5.3.3 · Chrome 网上应用店', letter:'T', color:'#202124', action:0},
+    {name:'OneTab', meta:'v2.4 · Chrome 网上应用店', letter:'1', color:'#0f9d8f', action:0},
+    {name:'Bitwarden', meta:'v2024.12.4 · 本地 CRX 导入', letter:'B', color:'#175ddc', action:1}
+  ];
+  var EXT_ACTIONS = ['安装并启用','仅启用','禁用','卸载','不处理'];
+  function renderExtList(){
+    $('#ext-list').innerHTML = EXTENSIONS.map(function(ext){
+      var segs = EXT_ACTIONS.map(function(a, i){
+        return '<button type="button" class="' + (i === ext.action ? 'active' : '') + '">' + a + '</button>';
+      }).join('');
+      return '<div class="ext-row"><span class="ext-icon" style="background:' + ext.color + '">' + esc(ext.letter) + '</span>'
+        + '<div class="ext-info"><div class="ext-name">' + esc(ext.name) + '</div><div class="ext-meta">' + esc(ext.meta) + '</div></div>'
+        + '<div class="segmented" data-segment-group="ext">' + segs + '</div></div>';
+    }).join('');
+  }
+  renderExtList();
+  /* 从商店添加扩展：输入扩展 ID 或商店链接（链接自动提取 32 位 ID） */
+  $('#btn-add-store').addEventListener('click', function(){
+    uiConfirm('输入扩展 ID（32 位字母 a-p）或 Chrome 商店链接，\n应用时将通过 Chrome 官方机制自动下载安装：',
+      {input: true, value: '', placeholder: '例如 https://chromewebstore.google.com/detail/xxx/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+       yes: '加入清单'})
+      .then(function(v){
+        if(!v) return;
+        var m = /([a-p]{32})/i.exec(v);
+        if(!m){ toast('未识别到有效的扩展 ID（应为 32 位 a-p 字母）'); return; }
+        var id = m[1].toLowerCase();
+        if(EXTENSIONS.some(function(e){ return e.id === id; })){ toast('该扩展已在清单中'); return; }
+        EXTENSIONS.push({id: id, name: '商店扩展 ' + id.slice(0, 8) + '…',
+          meta: 'Chrome 网上应用店 · 待安装', letter: '+',
+          color: '#1a73e8', action: 0, from_webstore: true, path: ''});
+        renderExtList();
+        $('#stat-ext').textContent = EXTENSIONS.length;
+        toast('已加入清单，点击「应用到已选资料」后安装（需重启 Chrome）');
+      });
+  });
+
+  /* ---------- 应用进度模态框（真实应用 + 备份 + 校验） ---------- */
+  var applyTimer = null;
+  var APPLY_PAGES = {startup:1, extensions:1, bookmarks:1, appearance:1, profiles:1};
+  function collectApply(page){
+    if(page === 'startup'){
+      var card = activeRadioCard('startup-mode');
+      var mode = card ? parseInt(card.getAttribute('data-mode') || '5', 10) : 5;
+      var urls = $$('#url-rows .url-row input').map(function(i){ return i.value.trim(); }).filter(Boolean);
+      if(mode === 5 && !urls.length) throw new Error('已选择「打开特定网页组」，请至少填写一个网址');
+      return {mode: mode, urls: urls, ntp: {
+        show_shortcuts: $('[data-switch-toast="显示快捷方式"]').checked,
+        show_bookmarks: $('[data-switch-toast="显示书签栏"]').checked
+      }};
+    }
+    if(page === 'extensions'){
+      var items = EXTENSIONS.map(function(e){
+        return {id: e.id || '', name: e.name, action: e.action,
+                from_webstore: !!e.from_webstore, path: e.path || ''};
+      });
+      if(items.some(function(it){ return it.action !== 4 && !it.id && !it.path; }))
+        throw new Error('部分扩展未载入真实 ID（演示数据），请重新进入扩展页载入本机扩展');
+      return {items: items,
+              pinned: ($('[data-switch-toast="固定到工具栏"]') || {}).checked === true};
+    }
+    if(page === 'bookmarks'){
+      var srcCard = activeRadioCard('bookmark-source');
+      var source = srcCard ? (srcCard.getAttribute('data-source') || 'Default') : 'Default';
+      if(source === 'html'){
+        if(!bmHtml) throw new Error('请先选择一个 bookmarks.html 文件（切换到该来源时会弹出选择框）');
+        return {html: bmHtml, mode: currentBookmarkMode(), dedup: true};
+      }
+      var srcProfile = source === 'template' ? 'Default' : source;
+      if(source === 'template') toast('提示：未找到装机模板时将回退使用「默认」资料的书签');
+      return {source_profile: srcProfile, mode: currentBookmarkMode(), dedup: true};
+    }
+    if(page === 'appearance'){
+      var sw = function(name){ var el = $('[data-switch-toast="' + name + '"]'); return el ? el.checked : false; };
+      return {zoom: $('#sel-zoom').value,
+              download_dir: $('#in-download-dir').value.trim(),
+              prompt_download: sw('下载前询问保存位置'),
+              dnt: sw('不跟踪请求'),
+              block_3p: sw('阻止第三方 Cookie'),
+              clear_on_exit: sw('关闭时清除数据'),
+              search_engine: $('#sel-engine').value};
+    }
+    if(page === 'profiles'){
+      return {find: $('#ren-find').value, replace: $('#ren-replace').value, suffix: $('#ren-suffix').value};
+    }
+    return null;
+  }
+  $('#btn-apply').addEventListener('click', function(){
+    if(selected.size === 0) return;
+    var page = currentPage;
+    if(!APPLY_PAGES[page]){ toast('当前页面无可应用的批量操作，请进入起始页 / 扩展程序 / 书签等功能页设置'); return; }
+    var payload;
+    try { payload = collectApply(page); } catch(err){ toast(err.message); return; }
+    var modal = $('#apply-modal');
+    var steps = $$('#apply-steps li');
+    var fill = $('#progress-fill'), pct = $('#progress-pct'), doneBtn = $('#btn-apply-done');
+    var applyBtn = this;
+    $('#apply-title').textContent = '正在应用到 ' + selected.size + ' 个资料';
+    steps.forEach(function(li){ li.className = ''; $('.step-state', li).textContent = ''; });
+    fill.style.width = '0%'; pct.textContent = '0%';
+    doneBtn.disabled = true;
+    applyBtn.disabled = true;
+    modal.classList.add('open');
+    var i = 0, finished = false, resultMsg = '';
+    clearInterval(applyTimer);
+    function tick(){
+      if(i > 0){
+        steps[i - 1].className = 'done';
+        $('.step-state', steps[i - 1]).textContent = '✓';
+      }
+      var base = finished ? steps.length : i;
+      var p = Math.round(base / steps.length * 100);
+      fill.style.width = p + '%'; pct.textContent = p + '%';
+      if(base >= steps.length){
+        clearInterval(applyTimer);
+        doneBtn.disabled = false;
+        return;
+      }
+      steps[i].className = 'doing';
+      i++;
+    }
+    tick();
+    applyTimer = setInterval(tick, 480);
+    function attempt(force){
+      guardChromeClosed(force)
+        .then(function(){ return api('/api/apply', {page: page, profiles: selectedNames(),
+                                                    payload: payload, force: force}); })
+        .then(function(res){
+          finished = true;
+          resultMsg = res.history ? (res.history.result === '成功'
+            ? '应用成功：' + res.history.action + '，备份 ' + res.history.id
+            : '部分完成：' + res.history.action) : '已应用';
+          toast(resultMsg + '。重启 Chrome 后生效，可在操作记录中回滚');
+        })
+        .catch(function(e){
+          if(e.needsForce){
+            uiConfirm(e.message + '\n\n仍要继续吗？', {yes: '强制继续', kill: '强制结束 Chrome'})
+              .then(function(choice){
+                if(choice === 'cancel' || choice === false){
+                  clearInterval(applyTimer); modal.classList.remove('open'); applyBtn.disabled = false;
+                  return;
+                }
+                if(choice === 'kill'){
+                  api('/api/chrome/kill', {}).then(function(){
+                    toast('已结束所有 Chrome 进程，请重新点「应用到已选资料」');
+                    clearInterval(applyTimer); modal.classList.remove('open'); applyBtn.disabled = false;
+                  });
+                  return;
+                }
+                attempt(true);
+              });
+            return;
+          }
+          clearInterval(applyTimer);
+          modal.classList.remove('open');
+          applyBtn.disabled = false;
+          toast('应用失败：' + e.message);
+        });
+    }
+    attempt(false);
+  });
+  $('#btn-apply-done').addEventListener('click', function(){
+    $('#apply-modal').classList.remove('open');
+    $('#btn-apply').disabled = false;
+    loadState();
+  });
+  $('#apply-modal').addEventListener('click', function(e){
+    if(e.target === this && !$('#btn-apply-done').disabled) this.classList.remove('open');
+  });
+
+  /* ---------- 操作记录 / 总览 ---------- */
+  function fmtSize(bytes){
+    if(!bytes) return '—';
+    if(bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+  function renderHistory(){
+    api('/api/history').then(function(res){
+      var rows = (res.history || []).slice(0, 8).map(function(h){
+        var tag = h.result === '成功' ? 'result-ok' : 'result-warn';
+        return '<tr><td>' + esc(h.time) + '</td><td>' + esc(h.action) + '</td>'
+          + '<td>' + esc((h.profiles || []).join('、') || '—') + '</td>'
+          + '<td class="hide-mobile">' + fmtSize(h.size) + '</td>'
+          + '<td><span class="result-tag ' + tag + '">' + esc(h.result || '成功') + '</span></td>'
+          + '<td>' + (h.id && h.id !== '-' ? '<button type="button" class="link-btn" data-rollback="' + esc(h.id) + '">回滚</button>' : '') + '</td></tr>';
+      }).join('');
+      var full = $('#history-body'), ov = $('#ov-history-body');
+      if(full) full.innerHTML = rows || '<tr><td colspan="6">暂无操作记录</td></tr>';
+      if(ov) ov.innerHTML = (res.history || []).slice(0, 3).map(function(h){
+        var tag = h.result === '成功' ? 'result-ok' : 'result-warn';
+        return '<tr><td>' + esc(h.time) + '</td><td>' + esc(h.action) + '</td>'
+          + '<td>' + esc((h.profiles || []).join('、') || '—') + '</td>'
+          + '<td><span class="result-tag ' + tag + '">' + esc(h.result || '成功') + '</span></td>'
+          + '<td>' + (h.id && h.id !== '-' ? '<button type="button" class="link-btn" data-rollback="' + esc(h.id) + '">回滚</button>' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="5">暂无操作记录</td></tr>';
+    }).catch(function(){ /* 离线演示模式 */ });
+  }
+  document.addEventListener('click', function(e){
+    var rb = e.target.closest('[data-rollback]');
+    if(!rb) return;
+    var id = rb.getAttribute('data-rollback');
+    uiConfirm('确定回滚到备份 ' + id + '？\n当前对应配置文件会先自动备份，再恢复到该时点。', {yes: '回滚'})
+      .then(function(ok){
+        if(!ok) return;
+        api('/api/rollback', {id: id})
+          .then(function(res){ toast('已回滚 ' + res.restored + ' 个文件，重启 Chrome 后生效'); loadState(); renderHistory(); })
+          .catch(function(err){ toast('回滚失败：' + err.message); });
+      });
+  });
+  function refreshOverview(){
+    $('#stat-total').textContent = profiles.length;
+    var extTotal = 0;
+    profiles.forEach(function(p){ if(p.id !== 'Default') extTotal = Math.max(extTotal, p.ext || 0); });
+  }
+  /* ---------- 导入 / 导出 ---------- */
+  $('#btn-export-config').addEventListener('click', function(){
+    fetch('/api/export').then(function(r){ return r.text(); }).then(function(text){
+      var blob = new Blob([text], {type: 'application/json'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'chrome-profiles-config.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('已导出 chrome-profiles-config.json（不含密码与浏览数据）');
+    }).catch(function(e){ toast('导出失败：' + e.message); });
+  });
+  $('#btn-backup-all').addEventListener('click', function(){
+    var names = profiles.map(function(p){ return p.id; });
+    api('/api/profiles/backup', {profiles: names})
+      .then(function(res){ toast('已备份 ' + names.length + ' 个资料，备份 ID：' + res.id); renderHistory(); })
+      .catch(function(e){ toast('备份失败：' + e.message); });
+  });
+
+  /* ---------- 自定义下拉框：美化页面中所有原生 select ---------- */
+  var ddUid = 0, openDD = null;
+  var CHEVRON_SVG = '<svg class="dd-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  var CHECK_SVG = '<svg class="dd-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>';
+
+  function ddLabelText(select){
+    var label = select.closest('label');
+    if(label){
+      for(var i = 0; i < label.childNodes.length; i++){
+        var node = label.childNodes[i];
+        if(node.nodeType === 3 && node.textContent.trim()) return node.textContent.trim();
+      }
+    }
+    return select.getAttribute('aria-label') || '';
+  }
+  function ddRenderHighlight(dd){
+    dd.options.forEach(function(opt, i){
+      opt.classList.toggle('highlighted', i === dd.highlight);
+    });
+    var current = dd.options[dd.highlight];
+    if(current){
+      dd.trigger.setAttribute('aria-activedescendant', current.id);
+      var top = current.offsetTop, bottom = top + current.offsetHeight;
+      if(top < dd.panel.scrollTop) dd.panel.scrollTop = top - 6;
+      else if(bottom > dd.panel.scrollTop + dd.panel.clientHeight)
+        dd.panel.scrollTop = bottom - dd.panel.clientHeight + 6;
+    }
+  }
+  function ddPosition(dd){
+    dd.panel.classList.remove('align-right', 'drop-up');
+    var rect = dd.trigger.getBoundingClientRect();
+    var panelW = dd.panel.offsetWidth, panelH = dd.panel.offsetHeight;
+    if(rect.left + panelW > window.innerWidth - 12 && rect.right - panelW >= 12)
+      dd.panel.classList.add('align-right');
+    var spaceBelow = window.innerHeight - rect.bottom;
+    if(spaceBelow < panelH + 14 && rect.top > spaceBelow)
+      dd.panel.classList.add('drop-up');
+  }
+  function ddClose(dd){
+    if(!dd) return;
+    dd.wrap.classList.remove('open');
+    dd.trigger.setAttribute('aria-expanded', 'false');
+    dd.trigger.removeAttribute('aria-activedescendant');
+    if(openDD === dd) openDD = null;
+  }
+  function ddOpen(dd){
+    if(openDD && openDD !== dd) ddClose(openDD);
+    openDD = dd;
+    dd.highlight = Math.max(0, dd.select.selectedIndex);
+    dd.wrap.classList.add('open');
+    dd.trigger.setAttribute('aria-expanded', 'true');
+    ddPosition(dd);
+    ddRenderHighlight(dd);
+  }
+  function ddSync(dd){
+    var idx = Math.max(0, dd.select.selectedIndex);
+    var text = dd.select.options[idx] ? dd.select.options[idx].text : '';
+    dd.valueEl.textContent = text;
+    dd.trigger.setAttribute('aria-label', dd.label ? dd.label + '：' + text : text);
+    dd.options.forEach(function(opt, i){
+      opt.classList.toggle('selected', i === idx);
+      opt.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+    });
+  }
+  function ddChoose(dd, idx){
+    if(idx < 0 || idx >= dd.select.options.length) return;
+    var changed = dd.select.selectedIndex !== idx;
+    dd.select.selectedIndex = idx;
+    ddSync(dd);
+    ddClose(dd);
+    dd.trigger.focus();
+    if(changed){
+      dd.select.dispatchEvent(new Event('input', {bubbles:true}));
+      dd.select.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  }
+  function enhanceSelect(select){
+    ddUid++;
+    var wrap = document.createElement('div');
+    wrap.className = 'dd';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add('dd-native');
+    select.setAttribute('tabindex', '-1');
+    select.setAttribute('aria-hidden', 'true');
+
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'dd-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', 'dd-panel-' + ddUid);
+    trigger.innerHTML = '<span class="dd-value"></span>' + CHEVRON_SVG;
+    wrap.appendChild(trigger);
+
+    var panel = document.createElement('div');
+    panel.className = 'dd-panel';
+    panel.id = 'dd-panel-' + ddUid;
+    panel.setAttribute('role', 'listbox');
+    wrap.appendChild(panel);
+
+    var dd = {
+      wrap:wrap, trigger:trigger, panel:panel, select:select,
+      valueEl:trigger.querySelector('.dd-value'),
+      label:ddLabelText(select), options:[], highlight:0, suppressClickUntil:0
+    };
+    if(dd.label) panel.setAttribute('aria-label', dd.label);
+    Array.prototype.forEach.call(select.options, function(option, i){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dd-option';
+      btn.id = 'dd-option-' + ddUid + '-' + i;
+      btn.setAttribute('role', 'option');
+      btn.innerHTML = '<span class="dd-option-text"></span>' + CHECK_SVG;
+      btn.querySelector('.dd-option-text').textContent = option.text;
+      btn.addEventListener('click', function(){ ddChoose(dd, i); });
+      btn.addEventListener('mousemove', function(){
+        if(dd.highlight !== i){ dd.highlight = i; ddRenderHighlight(dd); }
+      });
+      panel.appendChild(btn);
+      dd.options.push(btn);
+    });
+    ddSync(dd);
+
+    trigger.addEventListener('click', function(){
+      if(Date.now() < dd.suppressClickUntil) return;
+      if(openDD === dd) ddClose(dd); else ddOpen(dd);
+    });
+    trigger.addEventListener('keydown', function(e){
+      var isOpen = openDD === dd, count = dd.options.length;
+      if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault();
+        if(!isOpen){ ddOpen(dd); return; }
+        dd.highlight = (dd.highlight + (e.key === 'ArrowDown' ? 1 : -1) + count) % count;
+        ddRenderHighlight(dd);
+      } else if(isOpen && (e.key === 'Home' || e.key === 'End')){
+        e.preventDefault();
+        dd.highlight = e.key === 'Home' ? 0 : count - 1;
+        ddRenderHighlight(dd);
+      } else if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        dd.suppressClickUntil = Date.now() + 400;
+        if(isOpen) ddChoose(dd, dd.highlight); else ddOpen(dd);
+      } else if(e.key === 'Escape' && isOpen){
+        e.preventDefault();
+        ddClose(dd);
+      } else if(e.key === 'Tab' && isOpen){
+        ddClose(dd);
+      } else if(e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){
+        var ch = e.key.toLowerCase(), start = isOpen ? dd.highlight + 1 : 0;
+        for(var k = 0; k < count; k++){
+          var idx = (start + k) % count;
+          if(dd.select.options[idx].text.toLowerCase().indexOf(ch) === 0){
+            if(!isOpen) ddOpen(dd);
+            dd.highlight = idx;
+            ddRenderHighlight(dd);
+            break;
+          }
+        }
+      }
+    });
+    return dd;
+  }
+  $$('select').forEach(enhanceSelect);
+  document.addEventListener('click', function(e){
+    if(openDD && !openDD.wrap.contains(e.target)) ddClose(openDD);
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape'){
+      if(openDD) ddClose(openDD);
+      closeMenus();
+      closeAvatarModal();
+    }
+  });
+  window.addEventListener('resize', function(){ if(openDD) ddPosition(openDD); });
+
+  /* ---------- 初始化 ---------- */
+  renderProfiles();
+  renderProfileTable();
+  updateCreatePreview();
+  syncSelection();
+  renderHistory();
+  refreshOverview();
+  loadState();
+  loadAvatars();
+  bindWindowControls();
+  /* 资料页可见时定期刷新运行状态（绕过服务端缓存，保证状态点准确） */
+  setInterval(function(){
+    if(document.hidden) return;
+    var home = $('#page-home');
+    if(!home || home.classList.contains('hidden')) return;
+    if($('#avatar-modal').classList.contains('open')) return;
+    loadState(true);
+  }, 20000);
+
+  /* ---------- 应用模式：标题栏三键 + 边缘缩放热区 ---------- */
+  function bindWindowControls(){
+    var acts = ['minimize', 'maximize', 'close'];
+    $$('.win-controls button').forEach(function(btn, i){
+      btn.addEventListener('click', function(){
+        var py = window.pywebview && window.pywebview.api;
+        if(py && py[acts[i]]){
+          try { py[acts[i]](); } catch(err){ /* 窗口已销毁等场景忽略 */ }
+        } else {
+          toast(['演示：最小化窗口', '演示：最大化 / 还原窗口', '演示：关闭窗口（浏览器预览不会关闭）'][i]);
+        }
+      });
+    });
+    bindResizeEdges();
+  }
+  /* 无边框窗口边缘/角落拖拽缩放：JS 热区 + 后端增量调整窗口矩形 */
+  function bindResizeEdges(){
+    var zones = [
+      ['n', 'rz rz-n'], ['s', 'rz rz-s'], ['w', 'rz rz-w'], ['e', 'rz rz-e'],
+      ['nw', 'rz rz-nw'], ['sw', 'rz rz-sw'], ['se', 'rz rz-se']
+    ];
+    zones.forEach(function(z){
+      var el = document.createElement('div');
+      el.className = z[1];
+      el.setAttribute('data-dir', z[0]);
+      el.addEventListener('mousedown', function(e){
+        if(e.button !== 0) return;
+        var py = window.pywebview && window.pywebview.api;
+        if(!py || !py.resize_by) return;
+        e.preventDefault();
+        var dir = z[0];
+        var sx = e.screenX, sy = e.screenY, lx = 0, ly = 0;
+        function onMove(ev){
+          var dx = ev.screenX - sx, dy = ev.screenY - sy;
+          try { py.resize_by(dx - lx, dy - ly, dir); } catch(err){ /* 忽略 */ }
+          lx = dx; ly = dy;
+        }
+        function onUp(){
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+        }
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+      document.body.appendChild(el);
+    });
+  }
+})();
+</script>
+</body>
+</html>

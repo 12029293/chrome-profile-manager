@@ -1,0 +1,26 @@
+# 编译产物
+build/
+dist/
+*.spec.bak
+
+# 运行数据（备份、操作记录、装机模板）
+backups/
+templates/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 合并补丁残留
+*.orig
+*.rej
